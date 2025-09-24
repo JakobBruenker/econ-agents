@@ -1,19 +1,14 @@
 package reagence_common
 
-import "base:runtime"
 import "core:strings"
 
-assertion_failure_proc: runtime.Assertion_Failure_Proc : proc(
-	prefix, message: string,
-	loc: runtime.Source_Code_Location,
-) -> ! {
-	loc := loc
-	loc.file_path, _ = strings.replace(
-		loc.file_path,
+non_generated_file_path :: proc(file_path: string, allocator := context.allocator) -> string {
+	normalized, _ := strings.replace(
+		file_path,
 		"/generated/",
 		"/src/",
 		n = 1,
-		allocator = context.temp_allocator,
+		allocator = allocator,
 	)
-	runtime.default_assertion_failure_proc(prefix, message, loc)
+	return normalized
 }

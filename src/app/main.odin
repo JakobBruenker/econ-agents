@@ -1,28 +1,32 @@
 package reagence
 
 import "base:runtime"
-import "core:fmt"
+import "core:log"
 import "core:mem"
 
 import "../common"
 
 main :: proc() {
-	context.assertion_failure_proc = common.assertion_failure_proc
 	context.allocator = mem.panic_allocator()
 
-	context.logger = runtime.Logger {
-		procedure = proc(
-			data: rawptr,
-			level: runtime.Logger_Level,
-			text: string,
-			options: runtime.Logger_Options,
-			location := #caller_location,
-		) {
-			fmt.eprintfln("%s", text)
-		},
-		lowest_level = .Debug when true else .Info,
-		options = {},
+	context.assertion_failure_proc = proc(
+		prefix, message: string,
+		loc: runtime.Source_Code_Location,
+	) -> ! {
+		loc := loc
+		loc.file_path = common.non_generated_file_path(
+			loc.file_path,
+			allocator = context.temp_allocator,
+		)
+		runtime.default_assertion_failure_proc(prefix, message, loc)
 	}
+
+	// TODO use Multi_Logger to log to both console and file
+	context.logger = log.create_console_logger(
+		lowest = .Debug when ODIN_DEBUG else .Info,
+		opt = {.Level, .Time, .Short_File_Path, .Line, .Terminal_Color},
+		allocator = context.temp_allocator,
+	)
 
 	platform_main()
 }
