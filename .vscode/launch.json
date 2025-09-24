@@ -1,0 +1,17 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "cppvsdbg",
+            "request": "launch",
+            "preLaunchTask": "debug-build",
+            "name": "Debug",
+            "program": "${workspaceFolder}/build/out/bin/reagence.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}/data",
+            "sourceFileMap": {
+                "${workspaceFolder}\\generated": "${workspaceFolder}\\src"
+            }
+        }
+    ]
+}

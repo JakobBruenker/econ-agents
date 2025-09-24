@@ -1,0 +1,55 @@
+{
+    "version": "2.0.0",
+    "command": "",
+    "args": [],
+    "tasks": [
+        {
+            "label": "debug-build",
+            "type": "shell",
+            "command": "./build.sh --debug",
+            "group": "build",
+        },
+        {
+            "label": "debug-build-hot-reload",
+            "type": "shell",
+            "command": "./build.sh --debug --hot-reload",
+            "group": "build",
+        },
+        {
+            "label": "dev-build",
+            "type": "shell",
+            "command": "./build.sh",
+            "group": "build",
+        },
+        {
+            "label": "build-hot-reload",
+            "type": "shell",
+            "command": "./build.sh --hot-reload",
+            "group": "build",
+        },
+        {
+            "label": "dev-run",
+            "type": "shell",
+            "command": "./build.sh --run",
+            "group": "build",
+        },
+        {
+            "label": "release-build",
+            "type": "shell",
+            "command": "./build.sh --release",
+            "group": "build",
+        },
+        {
+            "label": "release-build-hot-reload",
+            "type": "shell",
+            "command": "./build.sh --release --hot-reload",
+            "group": "build",
+        },
+        {
+            "label": "release-run",
+            "type": "shell",
+            "command": "./build.sh --release --run",
+            "group": "build",
+        },
+    ]
+}
