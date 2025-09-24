@@ -10,6 +10,7 @@ import "../common"
 @(private = "file")
 global_running, global_paused: bool
 
+// TODO consider using core:time
 @(private = "file")
 PERF_COUNT_FREQUENCY: win.LARGE_INTEGER
 @(init, private = "file")
@@ -127,7 +128,9 @@ TMP_DIR :: "../tmp/"
 
 platform_main :: proc() {
 	desired_scheduler_ms: win.DWORD = 1
+	// TODO consider also using https://pkg.odin-lang.org/core/time/#accurate_sleep
 	sleep_is_granular := win.timeBeginPeriod(desired_scheduler_ms) == win.TIMERR_NOERROR
+	defer win.timeEndPeriod(desired_scheduler_ms)
 
 	// TODO get actual monitor refresh rate; it should be a multiple of our framerate
 	monitor_refresh_rate :: 60
