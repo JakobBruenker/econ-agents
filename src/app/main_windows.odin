@@ -4,6 +4,7 @@ import "base:intrinsics"
 import "base:runtime"
 import "core:log"
 import win "core:sys/windows"
+import "core:time"
 
 import "../common"
 
@@ -128,13 +129,12 @@ TMP_DIR :: "../tmp/"
 
 platform_main :: proc() {
 	desired_scheduler_ms: win.DWORD = 1
-	// TODO consider also using https://pkg.odin-lang.org/core/time/#accurate_sleep
 	sleep_is_granular := win.timeBeginPeriod(desired_scheduler_ms) == win.TIMERR_NOERROR
 	defer win.timeEndPeriod(desired_scheduler_ms)
 
 	// TODO get actual monitor refresh rate; it should be a multiple of our framerate
 	monitor_refresh_rate :: 60
-	target_fps :: monitor_refresh_rate / 2
+	target_fps :: monitor_refresh_rate
 	target_seconds_per_frame := 1 / f32(target_fps)
 
 	when common.REAGENCE_INTERNAL {
@@ -163,8 +163,6 @@ platform_main :: proc() {
 
 	if memory.permanent_storage == nil do win32_panic(win.L("VirtualAlloc failed"))
 
-	last_counter := win32_get_wall_clock()
-
 	orig_dll_path_buf: [win.MAX_PATH]u16
 	temp_dll_path_buf: [win.MAX_PATH]u16
 	orig_dll_path := win32_get_exe_rel_file_path(
@@ -184,6 +182,7 @@ platform_main :: proc() {
 	}
 	if !game.is_valid do win32_panic(win.L("Could not load " + REAGENCE_ORIG_DLL_NAME))
 
+	last_counter := win32_get_wall_clock()
 	global_running = true
 	for global_running {
 		new_dll_write_time := win32_get_file_last_write_time(orig_dll_path)
@@ -199,11 +198,12 @@ platform_main :: proc() {
 		seconds_elapsed_for_frame := work_seconds_elapsed
 		if seconds_elapsed_for_frame < target_seconds_per_frame {
 			if sleep_is_granular {
-				sleep_ms := max(
-					0,
-					win.DWORD(1000 * (target_seconds_per_frame - seconds_elapsed_for_frame)) - 1,
-				)
-				win.Sleep(sleep_ms)
+				sleep_for :=
+					time.Duration(
+						(target_seconds_per_frame - seconds_elapsed_for_frame) * f32(time.Second),
+					) -
+					1 * time.Millisecond // safety margin
+				time.accurate_sleep(sleep_for)
 			}
 			test_seconds_elapsed_for_frame := win32_seconds_elapsed(
 				last_counter,
@@ -232,7 +232,14 @@ platform_main :: proc() {
 		frame_seconds := win32_seconds_elapsed(last_counter, end_counter)
 		last_counter = end_counter
 
-		fps := 1.0 / frame_seconds
-		log.debugf("FPS: %.02f, ms/frame: %.02f", fps, 1000.0 * frame_seconds)
+		fps := 1 / frame_seconds
+		max_fps := 1 / work_seconds_elapsed
+		log.debugf(
+			"FPS: %.02f, ms: %.02f (achievable FPS: %.02f, ms: %.02f)",
+			fps,
+			1000.0 * frame_seconds,
+			max_fps,
+			1000.0 * work_seconds_elapsed,
+		)
 	}
 }
