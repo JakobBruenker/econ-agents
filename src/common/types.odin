@@ -13,6 +13,22 @@ Frame_Stats :: struct {
 	last_work_duration:  time.Duration,
 }
 
+Mouse_Button :: enum {
+	Left,
+	Right,
+	Middle,
+	Back,
+	Forward,
+}
+
+Input :: struct {
+	mouse_pos:     Screen_Pos,
+	mouse_buttons: [Mouse_Button]struct {
+		half_transitions: uint,
+		ended_down:       bool,
+	},
+}
+
 Pixel_Unit :: distinct u32
 
 Screen_Pos :: distinct [2]Pixel_Unit
@@ -20,9 +36,10 @@ Pixel_Dimensions :: distinct [2]Pixel_Unit
 Color :: distinct [4]u8 // RGBA
 
 Render_Api :: struct {
-	_render_data: rawptr,
-	draw_text:    proc(this: ^Render_Api, text: string, top_left: Screen_Pos, color: Color),
-	draw_rect:    proc(
+	_render_data:  rawptr,
+	draw_text:     proc(this: ^Render_Api, text: string, top_left: Screen_Pos, color: Color),
+	get_text_size: proc(this: ^Render_Api, text: string) -> Pixel_Dimensions,
+	draw_rect:     proc(
 		this: ^Render_Api,
 		top_left: Screen_Pos,
 		size: Pixel_Dimensions,
@@ -30,4 +47,10 @@ Render_Api :: struct {
 	),
 }
 
-Render :: #type proc(api: ^Render_Api, memory: ^Game_Memory, frame_stats: Frame_Stats)
+Render :: #type proc(
+	api: ^Render_Api,
+	screen_size: Pixel_Dimensions,
+	memory: ^Game_Memory,
+	input: Input,
+	frame_stats: Frame_Stats,
+)

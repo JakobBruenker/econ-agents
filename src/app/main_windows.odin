@@ -25,7 +25,9 @@ win32_get_file_last_write_time :: proc(path: win.LPCWSTR) -> (last_write_time: w
 
 render_stub: common.Render : proc(
 	api: ^common.Render_Api,
+	screen_size: common.Pixel_Dimensions,
 	memory: ^common.Game_Memory,
+	input: common.Input,
 	frame_stats: common.Frame_Stats,
 ) {
 	log.warn("render_stub called")
@@ -132,12 +134,25 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 			render_data := cast(^Render_Data)(this._render_data)
 			raylib.DrawTextEx(
 				render_data.font_mono,
-				strings.clone_to_cstring(text, allocator = context.temp_allocator),
+				strings.clone_to_cstring(text),
 				{f32(top_left.x), f32(top_left.y)},
 				f32(render_data.font_mono.baseSize),
 				2,
 				raylib.Color(color),
 			)
+		},
+		get_text_size = proc(this: ^common.Render_Api, text: string) -> common.Pixel_Dimensions {
+			render_data := cast(^Render_Data)(this._render_data)
+			size := raylib.MeasureTextEx(
+				render_data.font_mono,
+				strings.clone_to_cstring(text),
+				f32(render_data.font_mono.baseSize),
+				2,
+			)
+			return common.Pixel_Dimensions {
+				common.Pixel_Unit(math.round(size.x)),
+				common.Pixel_Unit(math.round(size.y)),
+			}
 		},
 		draw_rect = proc(
 			_: ^common.Render_Api,
@@ -244,6 +259,7 @@ platform_main :: proc() {
 	window_width: i32 = 1280
 	window_height: i32 = 720
 	raylib.InitWindow(window_width, window_height, "Reagence")
+
 	// TODO use
 	// camera := raylib.Camera{{0, 10, 10}, {0, 0, 0}, {0, 1, 0}, 45, .PERSPECTIVE}
 
@@ -254,11 +270,13 @@ platform_main :: proc() {
 	last_work_duration, last_frame_duration: time.Duration
 
 	frame_start_tick := time.tick_now()
+	last_input := common.Input{}
 	global_running = true
 	for global_running && !raylib.WindowShouldClose() {
 		arena := runtime.arena_temp_begin(&runtime.global_default_temp_allocator_data.arena)
 		// TODO Do we want a custom proc that doesn't deallocate agressively?
 		// that would be something that calls arena_temp_ignore internally
+		// But I'm not sure if runtime's arena support resetting blocks without freeing them even in principle
 		defer runtime.arena_temp_end(arena)
 		context.temp_allocator = arena.arena.backing_allocator
 		context.allocator = context.temp_allocator
@@ -269,13 +287,41 @@ platform_main :: proc() {
 			game = win32_load_game_code(orig_dll_path, copy_dll_path)
 		}
 
+		mouse_pos := raylib.GetMousePosition()
+		input := common.Input {
+			mouse_pos = {
+				common.Pixel_Unit(math.round(mouse_pos.x)),
+				common.Pixel_Unit(math.round(mouse_pos.y)),
+			},
+		}
+		// TODO it's still possible to miss clicks if the framerate is too low
+		for &button, i in input.mouse_buttons {
+			ended_down := raylib.IsMouseButtonDown(raylib.MouseButton(i))
+			pressed := raylib.IsMouseButtonPressed(raylib.MouseButton(i))
+			released := raylib.IsMouseButtonReleased(raylib.MouseButton(i))
+			button = {
+				ended_down = raylib.IsMouseButtonDown(raylib.MouseButton(i)),
+			}
+			if last_input.mouse_buttons[i].ended_down == ended_down {
+				button.half_transitions = pressed || released ? 2 : 0
+			} else {
+				button.half_transitions = pressed && released ? 3 : 1
+			}
+		}
+		defer last_input = input
+
 		{
 			raylib.BeginDrawing(); defer raylib.EndDrawing()
 			raylib.ClearBackground(raylib.RAYWHITE)
 
 			game.render(
 				&render_api,
+				common.Pixel_Dimensions {
+					common.Pixel_Unit(raylib.GetScreenWidth()),
+					common.Pixel_Unit(raylib.GetScreenHeight()),
+				},
 				&memory,
+				input,
 				common.Frame_Stats {
 					last_frame_duration = last_frame_duration,
 					last_work_duration = last_work_duration,
