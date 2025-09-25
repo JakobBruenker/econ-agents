@@ -8,7 +8,7 @@
             "name": "Debug",
             "program": "${workspaceFolder}/build/out/bin/reagence.exe",
             "args": [],
-            "cwd": "${workspaceFolder}/data",
+            "cwd": "${workspaceFolder}",
             "sourceFileMap": {
                 "${workspaceFolder}\\generated": "${workspaceFolder}\\src"
             }

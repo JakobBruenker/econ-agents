@@ -98,5 +98,5 @@ check_with_warnings $GENERATED_LIB_DIR -no-entry-point
 
 # run program if --run flag was provided
 if [ "$RUN_PROGRAM" = true ]; then
-    cd data && ../"$BUILD_DIR_BIN/$EXE"
+    "$BUILD_DIR_BIN/$EXE"
 fi
