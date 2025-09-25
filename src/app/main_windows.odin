@@ -3,19 +3,14 @@ package reagence
 import "base:intrinsics"
 import "base:runtime"
 import "core:log"
+import "core:math"
 import win "core:sys/windows"
 import "core:time"
 
 import "../common"
 
 @(private = "file")
-global_running, global_paused: bool
-
-// TODO consider using core:time
-@(private = "file")
-PERF_COUNT_FREQUENCY: win.LARGE_INTEGER
-@(init, private = "file")
-win32_init_perf_count_frequency :: proc() {win.QueryPerformanceFrequency(&PERF_COUNT_FREQUENCY)}
+global_running: bool
 
 win32_get_file_last_write_time :: proc(path: win.LPCWSTR) -> (last_write_time: win.FILETIME) {
 	data: win.WIN32_FILE_ATTRIBUTE_DATA
@@ -74,16 +69,6 @@ Win32_State :: struct {
 	exe_dir_length:         int,
 }
 
-win32_get_wall_clock :: proc() -> win.LARGE_INTEGER {
-	time: win.LARGE_INTEGER
-	win.QueryPerformanceCounter(&time)
-	return time
-}
-
-win32_seconds_elapsed :: proc(start, end: win.LARGE_INTEGER) -> f32 {
-	return f32(end - start) / f32(PERF_COUNT_FREQUENCY)
-}
-
 win32_get_exe_dir :: proc(buf: ^[win.MAX_PATH]u16) -> (dir_length: int) {
 	length := win.GetModuleFileNameW(hModule = nil, lpFilename = &buf[0], nSize = win.MAX_PATH)
 	success := length != 0
@@ -133,9 +118,9 @@ platform_main :: proc() {
 	defer win.timeEndPeriod(desired_scheduler_ms)
 
 	// TODO get actual monitor refresh rate; it should be a multiple of our framerate
-	monitor_refresh_rate :: 60
-	target_fps :: monitor_refresh_rate
-	target_seconds_per_frame := 1 / f32(target_fps)
+	monitor_refresh_rate_hz :: 60
+	target_fps :: monitor_refresh_rate_hz
+	target_duration_per_frame := time.Duration(math.round(f32(time.Second) / f32(target_fps)))
 
 	when common.REAGENCE_INTERNAL {
 		base_address: win.LPVOID = rawptr(uintptr(2 * runtime.Terabyte))
@@ -182,7 +167,7 @@ platform_main :: proc() {
 	}
 	if !game.is_valid do win32_panic(win.L("Could not load " + REAGENCE_ORIG_DLL_NAME))
 
-	last_counter := win32_get_wall_clock()
+	frame_start_tick := time.tick_now()
 	global_running = true
 	for global_running {
 		new_dll_write_time := win32_get_file_last_write_time(orig_dll_path)
@@ -193,53 +178,37 @@ platform_main :: proc() {
 
 		game.update_and_render(&memory)
 
-		work_counter := win32_get_wall_clock()
-		work_seconds_elapsed := win32_seconds_elapsed(last_counter, work_counter)
-		seconds_elapsed_for_frame := work_seconds_elapsed
-		if seconds_elapsed_for_frame < target_seconds_per_frame {
+		work_duration := time.tick_since(frame_start_tick)
+		elapsed_duration := work_duration
+		if elapsed_duration < target_duration_per_frame {
 			if sleep_is_granular {
-				sleep_for :=
-					time.Duration(
-						(target_seconds_per_frame - seconds_elapsed_for_frame) * f32(time.Second),
-					) -
-					1 * time.Millisecond // safety margin
+				sleep_for := target_duration_per_frame - elapsed_duration - 1 * time.Millisecond // safety margin
 				time.accurate_sleep(sleep_for)
 			}
-			test_seconds_elapsed_for_frame := win32_seconds_elapsed(
-				last_counter,
-				win32_get_wall_clock(),
-			)
-			if test_seconds_elapsed_for_frame > target_seconds_per_frame {
+			test_duration_for_frame := time.tick_since(frame_start_tick)
+			if test_duration_for_frame > target_duration_per_frame {
 				log.warnf(
 					"Sleep overslept: %.02fms",
-					1000.0 * (test_seconds_elapsed_for_frame - target_seconds_per_frame),
+					1000.0 * (test_duration_for_frame - target_duration_per_frame),
 				)
 			}
-			for seconds_elapsed_for_frame < target_seconds_per_frame {
-				seconds_elapsed_for_frame = win32_seconds_elapsed(
-					last_counter,
-					win32_get_wall_clock(),
-				)
-			}
+			for elapsed_duration < target_duration_per_frame do elapsed_duration = time.tick_since(frame_start_tick)
 		} else {
 			log.warnf(
 				"Work for frame took too long: %.02fms",
-				1000.0 * (seconds_elapsed_for_frame - target_seconds_per_frame),
+				time.duration_milliseconds(elapsed_duration - target_duration_per_frame),
 			)
 		}
 
-		end_counter := win32_get_wall_clock()
-		frame_seconds := win32_seconds_elapsed(last_counter, end_counter)
-		last_counter = end_counter
+		frame_duration := time.tick_since(frame_start_tick)
+		frame_start_tick = time.tick_now()
 
-		fps := 1 / frame_seconds
-		max_fps := 1 / work_seconds_elapsed
 		log.debugf(
 			"FPS: %.02f, ms: %.02f (achievable FPS: %.02f, ms: %.02f)",
-			fps,
-			1000.0 * frame_seconds,
-			max_fps,
-			1000.0 * work_seconds_elapsed,
+			1 / time.duration_seconds(frame_duration),
+			time.duration_milliseconds(frame_duration),
+			1 / time.duration_seconds(work_duration),
+			time.duration_milliseconds(work_duration),
 		)
 	}
 }
