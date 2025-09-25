@@ -2,10 +2,14 @@ package reagence
 
 import "base:intrinsics"
 import "base:runtime"
+import "core:c"
+import "core:c/libc"
 import "core:log"
 import "core:math"
 import win "core:sys/windows"
 import "core:time"
+
+import "vendor:raylib"
 
 import "../common"
 
@@ -110,8 +114,6 @@ win32_get_exe_rel_file_path :: proc(
 	return win.LPCWSTR(raw_data(buf))
 }
 
-TMP_DIR :: "../tmp/"
-
 platform_main :: proc() {
 	desired_scheduler_ms: win.DWORD = 1
 	sleep_is_granular := win.timeBeginPeriod(desired_scheduler_ms) == win.TIMERR_NOERROR
@@ -167,9 +169,37 @@ platform_main :: proc() {
 	}
 	if !game.is_valid do win32_panic(win.L("Could not load " + REAGENCE_ORIG_DLL_NAME))
 
+	raylib.SetTraceLogCallback(
+		proc "c" (log_level: raylib.TraceLogLevel, text: cstring, args: ^c.va_list) {
+			context = common.main_context()
+			log_level_map := [raylib.TraceLogLevel]Maybe(log.Level) {
+				.ALL     = nil,
+				.TRACE   = nil,
+				.DEBUG   = .Debug,
+				.INFO    = .Info,
+				.WARNING = .Warning,
+				.ERROR   = .Error,
+				.FATAL   = .Fatal,
+				.NONE    = nil,
+			}
+			// UNSAFE gcc requires using va_copy here. But that results in an LLVM error.
+			#assert(ODIN_OS == .Windows) // not sure this is the correct check, might work if you use MSVC to cross-compile
+			// If you're on Linux, check if this works reliably, otherwise just don't call SetTraceLogCallback.
+			str_length := libc.vsnprintf(nil, 0, text, args)
+			if str_length < 0 do return
+			buf := make([]u8, str_length + 1, allocator = context.temp_allocator)
+			libc.vsnprintf(raw_data(buf), uint(str_length + 1), text, args)
+			if level, ok := log_level_map[log_level].?; ok do log.log(level, string(buf))
+		},
+	)
+
+	window_width: i32 = 1280
+	window_height: i32 = 720
+	raylib.InitWindow(window_width, window_height, "Reagence")
+
 	frame_start_tick := time.tick_now()
 	global_running = true
-	for global_running {
+	for global_running && !raylib.WindowShouldClose() {
 		new_dll_write_time := win32_get_file_last_write_time(orig_dll_path)
 		if win.CompareFileTime(&new_dll_write_time, &game.dll_last_write_time) != 0 {
 			win32_unload_game_code(&game)
@@ -177,6 +207,12 @@ platform_main :: proc() {
 		}
 
 		game.update_and_render(&memory)
+
+		{
+			raylib.BeginDrawing(); defer raylib.EndDrawing()
+			raylib.ClearBackground(raylib.RAYWHITE)
+			raylib.DrawText("This is Reagence!", 190, 200, 20, raylib.DARKGRAY)
+		}
 
 		work_duration := time.tick_since(frame_start_tick)
 		elapsed_duration := work_duration
@@ -188,7 +224,7 @@ platform_main :: proc() {
 			test_duration_for_frame := time.tick_since(frame_start_tick)
 			if test_duration_for_frame > target_duration_per_frame {
 				log.warnf(
-					"Sleep overslept: %.02fms",
+					"Overslept: %.02fms",
 					1000.0 * (test_duration_for_frame - target_duration_per_frame),
 				)
 			}

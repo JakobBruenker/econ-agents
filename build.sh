@@ -2,7 +2,7 @@
 set -e
 
 COMMON_FLAGS="" # used for building and checking
-BUILD_FLAGS=""
+BUILD_FLAGS="-define:RAYLIB_SHARED=true"
 RUN_PROGRAM=false
 HOT_RELOAD=false # don't build platform layer
 
@@ -98,5 +98,5 @@ check_with_warnings $GENERATED_LIB_DIR -no-entry-point
 
 # run program if --run flag was provided
 if [ "$RUN_PROGRAM" = true ]; then
-    "$BUILD_DIR_BIN/$EXE"
+    PATH=lib "$BUILD_DIR_BIN/$EXE"
 fi
