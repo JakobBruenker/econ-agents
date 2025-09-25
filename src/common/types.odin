@@ -17,11 +17,17 @@ Pixel_Unit :: distinct u32
 
 Screen_Pos :: distinct [2]Pixel_Unit
 Pixel_Dimensions :: distinct [2]Pixel_Unit
+Color :: distinct [4]u8 // RGBA
 
 Render_Api :: struct {
-	draw_text:    proc(this: ^Render_Api, text: string, top_left: Screen_Pos),
-	draw_rect:    proc(this: ^Render_Api, top_left: Screen_Pos, size: Pixel_Dimensions),
 	_render_data: rawptr,
+	draw_text:    proc(this: ^Render_Api, text: string, top_left: Screen_Pos, color: Color),
+	draw_rect:    proc(
+		this: ^Render_Api,
+		top_left: Screen_Pos,
+		size: Pixel_Dimensions,
+		color: Color,
+	),
 }
 
 Render :: #type proc(api: ^Render_Api, memory: ^Game_Memory, frame_stats: Frame_Stats)

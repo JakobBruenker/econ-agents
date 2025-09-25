@@ -122,7 +122,13 @@ Render_Data :: struct {
 
 build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 	api := common.Render_Api {
-		draw_text = proc(this: ^common.Render_Api, text: string, top_left: common.Screen_Pos) {
+		_render_data = render_data,
+		draw_text = proc(
+			this: ^common.Render_Api,
+			text: string,
+			top_left: common.Screen_Pos,
+			color: common.Color,
+		) {
 			render_data := cast(^Render_Data)(this._render_data)
 			raylib.DrawTextEx(
 				render_data.font_mono,
@@ -130,23 +136,23 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 				{f32(top_left.x), f32(top_left.y)},
 				f32(render_data.font_mono.baseSize),
 				2,
-				raylib.DARKGRAY,
+				raylib.Color(color),
 			)
 		},
 		draw_rect = proc(
 			_: ^common.Render_Api,
 			top_left: common.Screen_Pos,
 			size: common.Pixel_Dimensions,
+			color: common.Color,
 		) {
 			raylib.DrawRectangle(
 				i32(top_left.x),
 				i32(top_left.y),
 				i32(size.x),
 				i32(size.y),
-				raylib.BLUE,
+				raylib.Color(color),
 			)
 		},
-		_render_data = render_data,
 	}
 	return api
 }

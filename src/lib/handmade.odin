@@ -27,7 +27,7 @@ render: common.Render : proc(
 		1 / time.duration_seconds(frame_stats.last_work_duration),
 		time.duration_milliseconds(frame_stats.last_work_duration),
 	)
-	api->draw_text(fps_text, {5, 5})
+	api->draw_text(fps_text, {5, 5}, {50, 50, 50, 255})
 
-	api->draw_rect({100, 50}, {300, 150})
+	api->draw_rect({100, 50}, {300, 150}, {255, 0, 0, 255})
 }
