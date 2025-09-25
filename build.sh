@@ -10,7 +10,7 @@ for arg in "$@"; do
     if [ "$arg" = "--release" ]; then
         OUTPUT_DIR=release
         COMMON_FLAGS+=" -define:REAGENCE_INTERNAL=false"
-        BUILD_FLAGS="-o:speed -disable-assert"
+        BUILD_FLAGS+=" -o:speed -disable-assert"
     elif [ "$arg" = "--debug" ]; then
         COMMON_FLAGS+=" -debug"
     elif [ "$arg" = "--run" ]; then

@@ -6,6 +6,9 @@
             "request": "launch",
             "preLaunchTask": "debug-build",
             "name": "Debug",
+            "env": {
+                "PATH": "lib"
+            },
             "program": "${workspaceFolder}/build/out/bin/reagence.exe",
             "args": [],
             "cwd": "${workspaceFolder}",

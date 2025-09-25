@@ -4,6 +4,7 @@ import "base:intrinsics"
 import "base:runtime"
 import "core:c"
 import "core:c/libc"
+import "core:fmt"
 import "core:log"
 import "core:math"
 import win "core:sys/windows"
@@ -193,9 +194,15 @@ platform_main :: proc() {
 		},
 	)
 
+	raylib.SetConfigFlags({.MSAA_4X_HINT, .VSYNC_HINT})
 	window_width: i32 = 1280
 	window_height: i32 = 720
 	raylib.InitWindow(window_width, window_height, "Reagence")
+	camera := raylib.Camera{{0, 10, 10}, {0, 0, 0}, {0, 1, 0}, 45, .PERSPECTIVE}
+
+	font_mono := raylib.LoadFont("data/fonts/RobotoMono-Regular.ttf")
+
+	last_work_duration, last_frame_duration: time.Duration
 
 	frame_start_tick := time.tick_now()
 	global_running = true
@@ -211,11 +218,27 @@ platform_main :: proc() {
 		{
 			raylib.BeginDrawing(); defer raylib.EndDrawing()
 			raylib.ClearBackground(raylib.RAYWHITE)
-			raylib.DrawText("This is Reagence!", 190, 200, 20, raylib.DARKGRAY)
+			// TODO I guess this should be a UI element coming from the render code
+			fps_text := fmt.ctprintf(
+				"FPS: %.02f, ms: %.02f (achievable FPS: % 8.2f, ms: % 5.2f)",
+				1 / time.duration_seconds(last_frame_duration),
+				time.duration_milliseconds(last_frame_duration),
+				1 / time.duration_seconds(last_work_duration),
+				time.duration_milliseconds(last_work_duration),
+			)
+			raylib.DrawTextEx(
+				font_mono,
+				fps_text,
+				{5, 5},
+				f32(font_mono.baseSize),
+				2,
+				raylib.DARKGRAY,
+			)
+			raylib.DrawEllipse(window_width / 2, window_height / 2, 100, 100, raylib.MAROON)
 		}
 
-		work_duration := time.tick_since(frame_start_tick)
-		elapsed_duration := work_duration
+		last_work_duration = time.tick_since(frame_start_tick)
+		elapsed_duration := last_work_duration
 		if elapsed_duration < target_duration_per_frame {
 			if sleep_is_granular {
 				sleep_for := target_duration_per_frame - elapsed_duration - 1 * time.Millisecond // safety margin
@@ -236,15 +259,7 @@ platform_main :: proc() {
 			)
 		}
 
-		frame_duration := time.tick_since(frame_start_tick)
+		last_frame_duration = time.tick_since(frame_start_tick)
 		frame_start_tick = time.tick_now()
-
-		log.debugf(
-			"FPS: %.02f, ms: %.02f (achievable FPS: %.02f, ms: %.02f)",
-			1 / time.duration_seconds(frame_duration),
-			time.duration_milliseconds(frame_duration),
-			1 / time.duration_seconds(work_duration),
-			time.duration_milliseconds(work_duration),
-		)
 	}
 }
