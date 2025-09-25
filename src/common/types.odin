@@ -1,10 +1,27 @@
 package reagence_common
 
+import "core:time"
+
 Game_Memory :: struct {
 	is_initialized:         bool,
 	permanent_storage_size: u64,
 	permanent_storage:      rawptr,
 }
 
+Frame_Stats :: struct {
+	last_frame_duration: time.Duration,
+	last_work_duration:  time.Duration,
+}
 
-Update_And_Render :: #type proc(memory: ^Game_Memory)
+Pixel_Unit :: distinct u32
+
+Screen_Pos :: distinct [2]Pixel_Unit
+Pixel_Dimensions :: distinct [2]Pixel_Unit
+
+Render_Api :: struct {
+	draw_text:    proc(this: ^Render_Api, text: string, top_left: Screen_Pos),
+	draw_rect:    proc(this: ^Render_Api, top_left: Screen_Pos, size: Pixel_Dimensions),
+	_render_data: rawptr,
+}
+
+Render :: #type proc(api: ^Render_Api, memory: ^Game_Memory, frame_stats: Frame_Stats)

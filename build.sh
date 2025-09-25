@@ -87,7 +87,7 @@ check_with_warnings() {
 if [ "$HOT_RELOAD" = false ]; then
     odin build $GENERATED_APP_DIR -out:"$BUILD_DIR_BIN/$EXE" -subsystem:$SUBSYSTEM $COMMON_FLAGS $BUILD_FLAGS 2> >(fix_paths)
 fi
-rm -rf "$BUILD_DIR_LIB"/*.pdb # without this, the linker can't overwrite PDB file
+rm -rf "$BUILD_DIR_LIB"/*.pdb # without this, the linker can't overwrite the PDB file when hot reloading
 odin build $GENERATED_LIB_DIR -out:"$BUILD_DIR_LIB/$DLL" -build-mode:dll $COMMON_FLAGS $BUILD_FLAGS 2> >(fix_paths)
 
 # run checks in background

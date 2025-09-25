@@ -5,7 +5,9 @@ import "core:log"
 import "core:mem"
 import "core:strings"
 
-main_context :: proc "contextless" () -> runtime.Context {
+main_context: runtime.Context
+@(init)
+init_main_context :: proc "contextless" () {
 	context = runtime.default_context()
 
 	context.allocator = mem.panic_allocator()
@@ -26,7 +28,7 @@ main_context :: proc "contextless" () -> runtime.Context {
 		allocator = context.temp_allocator,
 	)
 
-	return context
+	main_context = context
 }
 
 non_generated_file_path :: proc(file_path: string, allocator := context.allocator) -> string {

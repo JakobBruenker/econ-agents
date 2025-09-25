@@ -4,9 +4,9 @@ import "base:intrinsics"
 import "base:runtime"
 import "core:c"
 import "core:c/libc"
-import "core:fmt"
 import "core:log"
 import "core:math"
+import "core:strings"
 import win "core:sys/windows"
 import "core:time"
 
@@ -23,14 +23,18 @@ win32_get_file_last_write_time :: proc(path: win.LPCWSTR) -> (last_write_time: w
 	return last_write_time
 }
 
-update_and_render_stub: common.Update_And_Render : proc(memory: ^common.Game_Memory) {
-	log.warn("update_and_render_stub called")
+render_stub: common.Render : proc(
+	api: ^common.Render_Api,
+	memory: ^common.Game_Memory,
+	frame_stats: common.Frame_Stats,
+) {
+	log.warn("render_stub called")
 }
 
 Win32_Game_Code :: struct {
 	game_code_dll:       win.HMODULE,
 	dll_last_write_time: win.FILETIME,
-	update_and_render:   common.Update_And_Render,
+	render:              common.Render,
 	is_valid:            bool,
 }
 
@@ -44,26 +48,23 @@ win32_load_game_code :: proc(orig_dll_path, copy_dll_path: win.LPCWSTR) -> Win32
 	last_write_time := win32_get_file_last_write_time(orig_dll_path)
 	is_valid := false
 	game_code_dll: win.HMODULE
-	update_and_render: common.Update_And_Render
+	render: common.Render
 	if win.CopyFileW(orig_dll_path, copy_dll_path, false) {
 		game_code_dll = win.LoadLibraryW(copy_dll_name)
-		update_and_render = cast(common.Update_And_Render)win.GetProcAddress(
-			game_code_dll,
-			"update_and_render",
-		)
-		is_valid = update_and_render != nil
+		render = cast(common.Render)win.GetProcAddress(game_code_dll, "render")
+		is_valid = render != nil
 	}
 	if !is_valid {
-		update_and_render = update_and_render_stub
+		render = render_stub
 	}
-	return {game_code_dll, last_write_time, update_and_render, is_valid}
+	return {game_code_dll, last_write_time, render, is_valid}
 }
 
 @(private = "file")
 win32_unload_game_code :: proc(game: ^Win32_Game_Code) {
 	if game.game_code_dll != nil do win.FreeLibrary(game.game_code_dll)
 	game^ = {
-		update_and_render = update_and_render_stub,
+		render = render_stub,
 	}
 }
 
@@ -114,6 +115,44 @@ win32_get_exe_rel_file_path :: proc(
 	buf[len(buf) - 1] = 0
 	return win.LPCWSTR(raw_data(buf))
 }
+
+Render_Data :: struct {
+	font_mono: raylib.Font,
+}
+
+build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
+	api := common.Render_Api {
+		draw_text = proc(this: ^common.Render_Api, text: string, top_left: common.Screen_Pos) {
+			render_data := cast(^Render_Data)(this._render_data)
+			raylib.DrawTextEx(
+				render_data.font_mono,
+				strings.clone_to_cstring(text, allocator = context.temp_allocator),
+				{f32(top_left.x), f32(top_left.y)},
+				f32(render_data.font_mono.baseSize),
+				2,
+				raylib.DARKGRAY,
+			)
+		},
+		draw_rect = proc(
+			_: ^common.Render_Api,
+			top_left: common.Screen_Pos,
+			size: common.Pixel_Dimensions,
+		) {
+			raylib.DrawRectangle(
+				i32(top_left.x),
+				i32(top_left.y),
+				i32(size.x),
+				i32(size.y),
+				raylib.BLUE,
+			)
+		},
+		_render_data = render_data,
+	}
+	return api
+}
+
+DATA_DIR :: "data/"
+FONTS_DIR :: DATA_DIR + "fonts/"
 
 platform_main :: proc() {
 	desired_scheduler_ms: win.DWORD = 1
@@ -172,7 +211,7 @@ platform_main :: proc() {
 
 	raylib.SetTraceLogCallback(
 		proc "c" (log_level: raylib.TraceLogLevel, text: cstring, args: ^c.va_list) {
-			context = common.main_context()
+			context = common.main_context
 			log_level_map := [raylib.TraceLogLevel]Maybe(log.Level) {
 				.ALL     = nil,
 				.TRACE   = nil,
@@ -186,7 +225,8 @@ platform_main :: proc() {
 			// UNSAFE gcc requires using va_copy here. But that results in an LLVM error.
 			#assert(ODIN_OS == .Windows) // not sure this is the correct check, might work if you use MSVC to cross-compile
 			// If you're on Linux, check if this works reliably, otherwise just don't call SetTraceLogCallback.
-			str_length := libc.vsnprintf(nil, 0, text, args)
+			args_copy := args
+			str_length := libc.vsnprintf(nil, 0, text, args_copy)
 			if str_length < 0 do return
 			buf := make([]u8, str_length + 1, allocator = context.temp_allocator)
 			libc.vsnprintf(raw_data(buf), uint(str_length + 1), text, args)
@@ -198,43 +238,43 @@ platform_main :: proc() {
 	window_width: i32 = 1280
 	window_height: i32 = 720
 	raylib.InitWindow(window_width, window_height, "Reagence")
-	camera := raylib.Camera{{0, 10, 10}, {0, 0, 0}, {0, 1, 0}, 45, .PERSPECTIVE}
+	// TODO use
+	// camera := raylib.Camera{{0, 10, 10}, {0, 0, 0}, {0, 1, 0}, 45, .PERSPECTIVE}
 
-	font_mono := raylib.LoadFont("data/fonts/RobotoMono-Regular.ttf")
+	font_mono := raylib.LoadFont(FONTS_DIR + "RobotoMono-Regular.ttf")
+
+	render_api := build_render_api(&Render_Data{font_mono})
 
 	last_work_duration, last_frame_duration: time.Duration
 
 	frame_start_tick := time.tick_now()
 	global_running = true
 	for global_running && !raylib.WindowShouldClose() {
+		arena := runtime.arena_temp_begin(&runtime.global_default_temp_allocator_data.arena)
+		// TODO Do we want a custom proc that doesn't deallocate agressively?
+		// that would be something that calls arena_temp_ignore internally
+		defer runtime.arena_temp_end(arena)
+		context.temp_allocator = arena.arena.backing_allocator
+		context.allocator = context.temp_allocator
+
 		new_dll_write_time := win32_get_file_last_write_time(orig_dll_path)
 		if win.CompareFileTime(&new_dll_write_time, &game.dll_last_write_time) != 0 {
 			win32_unload_game_code(&game)
 			game = win32_load_game_code(orig_dll_path, copy_dll_path)
 		}
 
-		game.update_and_render(&memory)
-
 		{
 			raylib.BeginDrawing(); defer raylib.EndDrawing()
 			raylib.ClearBackground(raylib.RAYWHITE)
-			// TODO I guess this should be a UI element coming from the render code
-			fps_text := fmt.ctprintf(
-				"FPS: %.02f, ms: %.02f (achievable FPS: % 8.2f, ms: % 5.2f)",
-				1 / time.duration_seconds(last_frame_duration),
-				time.duration_milliseconds(last_frame_duration),
-				1 / time.duration_seconds(last_work_duration),
-				time.duration_milliseconds(last_work_duration),
+
+			game.render(
+				&render_api,
+				&memory,
+				common.Frame_Stats {
+					last_frame_duration = last_frame_duration,
+					last_work_duration = last_work_duration,
+				},
 			)
-			raylib.DrawTextEx(
-				font_mono,
-				fps_text,
-				{5, 5},
-				f32(font_mono.baseSize),
-				2,
-				raylib.DARKGRAY,
-			)
-			raylib.DrawEllipse(window_width / 2, window_height / 2, 100, 100, raylib.MAROON)
 		}
 
 		last_work_duration = time.tick_since(frame_start_tick)
