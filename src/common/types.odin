@@ -29,7 +29,7 @@ Input :: struct {
 	},
 }
 
-Pixel_Unit :: distinct u32
+Pixel_Unit :: distinct i32
 
 Screen_Pos :: distinct [2]Pixel_Unit
 Pixel_Dimensions :: distinct [2]Pixel_Unit

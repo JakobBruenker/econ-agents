@@ -63,6 +63,10 @@ id_from :: proc(parents: Parent_Stack, data: $T, key: int) -> UI_ID {
 	return UI_ID{parents, raw_data(data)[:size_of(data)], key}
 }
 
+gray :: proc(v: u8) -> common.Color {
+	return {v, v, v, 255}
+}
+
 // Returns how often this button was pressed this frame
 button :: proc(ui: ^UI, label: string, top_left: common.Screen_Pos, key := 0) -> uint {
 	id := id_from(ui.parents, label, key)
@@ -96,21 +100,14 @@ button :: proc(ui: ^UI, label: string, top_left: common.Screen_Pos, key := 0) ->
 		ui.state.hot = id
 	}
 
+	raised := hot && !active
+
 	ui.render_api->draw_rect(
 		top_left,
 		button_size,
-		(hot || active) ? {150, 150, 150, 255} : {100, 100, 100, 255},
+		active ? gray(100) : hot ? gray(125) : gray(150),
 	)
-	ui.render_api->draw_rect(
-		top_left + {BORDER_THICKNESS, BORDER_THICKNESS},
-		button_size - 2 * {BORDER_THICKNESS, BORDER_THICKNESS},
-		active ? {100, 100, 100, 255} : hot ? {200, 200, 200, 255} : {150, 150, 150, 255},
-	)
-	ui.render_api->draw_text(
-		label,
-		top_left + {PADDING, PADDING} + (active ? 2 : 0),
-		{0, 0, 0, 255},
-	)
+	ui.render_api->draw_text(label, top_left + PADDING + (active ? 1 : 0), gray(0))
 	return times_pressed
 }
 
