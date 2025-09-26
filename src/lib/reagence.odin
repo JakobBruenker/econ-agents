@@ -1,7 +1,9 @@
 package reagence_lib
 
 import "core:fmt"
+import "core:hash/xxhash"
 import "core:log"
+import "core:mem"
 import "core:time"
 
 import "../common"
@@ -17,51 +19,24 @@ UI_State :: struct {
 	active: Maybe(UI_ID),
 }
 
-// TODO not good, the size of each UI is quadratic because the prefixes are repeated as you go deeper
-Parent_Stack :: [dynamic]UI_ID
+UI_ID :: distinct u64
 
-UI_ID :: struct {
-	parents: Parent_Stack,
-	data:    []byte,
-	key:     int,
+id_from :: proc(parent: Maybe(UI_ID), data: $T, key: int) -> UI_ID {
+	data_hash := xxhash.XXH3_64_with_seed(raw_data(data)[:len(data)], u64(parent.? or_else 0))
+	hash := xxhash.XXH3_64_with_seed(mem.any_to_bytes(key), data_hash)
+	return UI_ID(hash)
 }
 
 UI :: struct {
-	parents:    Parent_Stack,
+	parent:     Maybe(UI_ID),
 	prev_state: UI_State,
 	state:      UI_State,
 	input:      common.Input,
 	render_api: ^common.Render_Api,
 }
 
-same_id :: proc(maybe_a: Maybe(UI_ID), maybe_b: Maybe(UI_ID)) -> bool {
-	a, ok_a := maybe_a.?
-	b, ok_b := maybe_b.?
-	if !ok_a || !ok_b {
-		return false
-	}
-	if a.key != b.key || len(a.data) != len(b.data) || len(a.parents) != len(b.parents) {
-		return false
-	}
-	for i in 0 ..< len(a.data) {
-		if a.data[i] != b.data[i] {
-			return false
-		}
-	}
-	for i in 0 ..< len(a.parents) {
-		if same_id(a.parents[i], b.parents[i]) {
-			return false
-		}
-	}
-	return true
-}
-
 PADDING :: 8
 BORDER_THICKNESS :: 4
-
-id_from :: proc(parents: Parent_Stack, data: $T, key: int) -> UI_ID {
-	return UI_ID{parents, raw_data(data)[:size_of(data)], key}
-}
 
 gray :: proc(v: u8) -> common.Color {
 	return {v, v, v, 255}
@@ -69,15 +44,15 @@ gray :: proc(v: u8) -> common.Color {
 
 // Returns how often this button was pressed this frame
 button :: proc(ui: ^UI, label: string, top_left: common.Screen_Pos, key := 0) -> uint {
-	id := id_from(ui.parents, label, key)
+	id := id_from(ui.parent, label, key)
 
 	times_pressed: uint = 0
 
 	text_size := ui.render_api->get_text_size(label)
 	button_size := text_size + 2 * common.Pixel_Dimensions{PADDING, PADDING}
 
-	hot := same_id(ui.prev_state.hot, id)
-	active := same_id(ui.prev_state.active, id)
+	hot := ui.prev_state.hot == id
+	active := ui.prev_state.active == id
 	left_mouse := ui.input.mouse_buttons[.Left]
 	left_mouse_went_down := left_mouse.ended_down && left_mouse.half_transitions > 0
 	left_mouse_went_up := !left_mouse.ended_down && left_mouse.half_transitions > 0
@@ -99,8 +74,6 @@ button :: proc(ui: ^UI, label: string, top_left: common.Screen_Pos, key := 0) ->
 	if hovering {
 		ui.state.hot = id
 	}
-
-	raised := hot && !active
 
 	ui.render_api->draw_rect(
 		top_left,
