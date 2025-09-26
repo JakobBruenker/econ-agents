@@ -120,6 +120,19 @@ win32_get_exe_rel_file_path :: proc(
 
 Render_Data :: struct {
 	font_mono: raylib.Font,
+	font_prop: raylib.Font,
+}
+
+choose_font :: proc(render_data: ^Render_Data, spacing: common.Font_Spacing) -> raylib.Font {
+	switch spacing {
+	case .Monospace:
+		return render_data.font_mono
+	case .Proportional:
+		return render_data.font_prop
+	case:
+		assert(false, "unreachable")
+		return render_data.font_prop
+	}
 }
 
 build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
@@ -127,26 +140,31 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 		_render_data = render_data,
 		draw_text = proc(
 			this: ^common.Render_Api,
-			text: string,
+			text_with_layout: common.Text_With_Layout,
 			top_left: common.Screen_Pos,
 			color: common.Color,
 		) {
 			render_data := cast(^Render_Data)(this._render_data)
+			font := choose_font(render_data, text_with_layout.spacing)
 			raylib.DrawTextEx(
-				render_data.font_mono,
-				strings.clone_to_cstring(text),
+				font,
+				strings.clone_to_cstring(text_with_layout.text),
 				{f32(top_left.x), f32(top_left.y)},
-				f32(render_data.font_mono.baseSize),
+				f32(font.baseSize),
 				2,
 				raylib.Color(color),
 			)
 		},
-		get_text_size = proc(this: ^common.Render_Api, text: string) -> common.Pixel_Dimensions {
+		get_text_size = proc(
+			this: ^common.Render_Api,
+			text_with_layout: common.Text_With_Layout,
+		) -> common.Pixel_Dimensions {
 			render_data := cast(^Render_Data)(this._render_data)
+			font := choose_font(render_data, text_with_layout.spacing)
 			size := raylib.MeasureTextEx(
-				render_data.font_mono,
-				strings.clone_to_cstring(text),
-				f32(render_data.font_mono.baseSize),
+				font,
+				strings.clone_to_cstring(text_with_layout.text),
+				f32(font.baseSize),
 				2,
 			)
 			return common.Pixel_Dimensions {
@@ -171,9 +189,6 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 	}
 	return api
 }
-
-DATA_DIR :: "data/"
-FONTS_DIR :: DATA_DIR + "fonts/"
 
 platform_main :: proc() {
 	desired_scheduler_ms: win.DWORD = 1
@@ -263,9 +278,12 @@ platform_main :: proc() {
 	// TODO use
 	// camera := raylib.Camera{{0, 10, 10}, {0, 0, 0}, {0, 1, 0}, 45, .PERSPECTIVE}
 
+	DATA_DIR :: "data/"
+	FONTS_DIR :: DATA_DIR + "fonts/"
 	font_mono := raylib.LoadFont(FONTS_DIR + "RobotoMono-Regular.ttf")
+	font_prop := raylib.LoadFont(FONTS_DIR + "Roboto-Regular.ttf")
 
-	render_api := build_render_api(&Render_Data{font_mono})
+	render_api := build_render_api(&Render_Data{font_mono, font_prop})
 
 	last_work_duration, last_frame_duration: time.Duration
 

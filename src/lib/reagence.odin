@@ -48,7 +48,8 @@ button :: proc(ui: ^UI, label: string, top_left: common.Screen_Pos, key := 0) ->
 
 	times_pressed: uint = 0
 
-	text_size := ui.render_api->get_text_size(label)
+	text := common.Text_With_Layout{label, .Proportional}
+	text_size := ui.render_api->get_text_size(text)
 	button_size := text_size + 2 * common.Pixel_Dimensions{PADDING, PADDING}
 
 	hot := ui.prev_state.hot == id
@@ -75,12 +76,13 @@ button :: proc(ui: ^UI, label: string, top_left: common.Screen_Pos, key := 0) ->
 		ui.state.hot = id
 	}
 
+	ui.render_api->draw_rect(top_left, button_size, gray(active ? 50 : 200))
 	ui.render_api->draw_rect(
-		top_left,
-		button_size,
+		top_left + (active ? 2 : 0),
+		button_size - 2,
 		active ? gray(100) : hot ? gray(125) : gray(150),
 	)
-	ui.render_api->draw_text(label, top_left + PADDING + (active ? 1 : 0), gray(0))
+	ui.render_api->draw_text(text, top_left + PADDING + (active ? 1 : 0), gray(0))
 	return times_pressed
 }
 
@@ -106,7 +108,7 @@ render: common.Render : proc(
 		1 / time.duration_seconds(frame_stats.last_work_duration),
 		time.duration_milliseconds(frame_stats.last_work_duration),
 	)
-	api->draw_text(fps_text, {5, 5}, {50, 50, 50, 255})
+	api->draw_text({fps_text, .Proportional}, {5, 5}, {50, 50, 50, 255})
 
 	ui := UI {
 		input = input,
@@ -119,7 +121,7 @@ render: common.Render : proc(
 	if clicks := button(&ui, "Test Button", {10, 50}); clicks > 0 {
 		log.infof("%v Test Button Pressed", clicks)
 	}
-	if clicks := button(&ui, "Another Button", {10, 100}, 1); clicks > 0 {
+	if clicks := button(&ui, "Another Button", {10, 100}); clicks > 0 {
 		log.infof("%v Another Button Pressed", clicks)
 	}
 }
