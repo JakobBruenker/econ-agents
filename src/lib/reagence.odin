@@ -38,21 +38,26 @@ render: common.Render : proc(
 		input = input,
 		render_api = api,
 		prev_state = &game_state.ui,
-		styling = {padding = 8, spacing = 8},
+		styling = {padding = 5, spacing = 8},
 		state = &{active = game_state.ui.active, hot = nil},
 	}
 	defer game_state.ui = ui.state^
 
 	{
-		padded := gui.padded(&ui)
-		column := gui.column(&padded)
-		if clicks := gui.button(&column, "Test Button 12345"); clicks > 0 {
-			log.infof("%v Test Button Pressed", clicks)
-		}
-		if clicks := gui.button(&column, "Another Button"); clicks > 0 {
-			log.infof("%v Another Button Pressed", clicks)
+		group := gui.relative(&ui, {200, 300})
+		row := gui.row(&group)
+		for i in 0 ..< 3 {
+			column := gui.column(&row)
+			for j in 0 ..< 4 {
+				if j * 3 + i != 7 {
+					if clicks := gui.button(&column, fmt.tprintf("Button %v", j * 3 + i + 1));
+					   clicks > 0 {
+						log.infof("Button %v pressed %v times", j * 3 + i + 1, clicks)
+					}
+				}
+			}
 		}
 	}
 
-	api->draw_text({fps_text, .Proportional}, {5, 5}, {50, 50, 50, 255})
+	api->draw_text({fps_text, .Monospace}, {5, 5}, {50, 50, 50, 255})
 }

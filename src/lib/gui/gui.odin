@@ -39,14 +39,18 @@ id_from :: proc {
 }
 
 UI :: struct {
-	parent:     Maybe(UI_ID),
-	top_left:   common.Screen_Pos,
-	prev_state: ^UI_State,
-	state:      ^UI_State,
-	input:      common.Input,
-	styling:    Styling,
-	render_api: ^common.Render_Api,
-	after_add:  proc(ui: ^UI, size: common.Pixel_Dimensions),
+	id:               Maybe(UI_ID),
+	parent:           Maybe(^UI),
+	top_left:         common.Screen_Pos,
+	next_elem_pos:    common.Screen_Pos,
+	size:             common.Pixel_Dimensions,
+	prev_state:       ^UI_State,
+	state:            ^UI_State,
+	input:            common.Input,
+	styling:          Styling,
+	render_api:       ^common.Render_Api,
+	increase_size_to: proc(ui: ^UI, size: common.Pixel_Dimensions),
+	after_add:        proc(ui: ^UI, added_element_size: common.Pixel_Dimensions),
 }
 
 Styling :: struct {
@@ -58,60 +62,101 @@ gray :: proc(v: u8) -> common.Color {
 	return {v, v, v, 255}
 }
 
+max_dims :: proc(a, b: common.Pixel_Dimensions) -> common.Pixel_Dimensions {
+	return {max(a.x, b.x), max(a.y, b.y)}
+}
+
 // TODO these also need to call after_add, with their current size... which seems problematic because
 // we're adding the layouts before we add their contents...
 // Maybe we can somehow call the parent after_add as well?
 // You can't just always add spacing though since e.g. with a column for the horizontal spacing you need to take the max
 // But I guess if you keep a reference to your parent UI, you can update the parent UI's width/height whenever your own changes
-absolute :: proc(
-	ui: ^UI,
-	position: common.Screen_Pos,
-	increase_parent_size := false,
-	key := 0,
-) -> UI {
-	id := id_from(ui.parent, position, key)
+// Basically inside after_add we need to call the parent's increase_size_to well.
+relative :: proc(parent: ^UI, position: common.Screen_Pos, floating := false, key := 0) -> UI {
+	id := id_from(parent.id, position, key)
 
-	ui := ui^
-	ui.parent = id
+	ui := parent^
+	ui.id = id
+	ui.parent = parent
 	ui.top_left = ui.top_left + position
-	return ui
-}
-
-padded :: proc(ui: ^UI, key := 0) -> UI {
-	return absolute(
-		ui,
-		common.Screen_Pos(ui.styling.padding),
-		increase_parent_size = true,
-		key = key,
-	)
-}
-
-row :: proc(ui: ^UI, key := 0) -> UI {
-	id := id_from(ui.parent, key)
-
-	ui := ui^
-	ui.parent = id
-	ui.after_add = proc(ui: ^UI, size: common.Pixel_Dimensions) {
-		ui.top_left.x += ui.styling.spacing.x + size.x
+	ui.next_elem_pos = ui.top_left
+	ui.size = 0
+	if floating {
+		ui.increase_size_to = proc(ui: ^UI, size: common.Pixel_Dimensions) {
+			ui.size = max_dims(ui.size, size)
+		}
+		ui.after_add = proc(ui: ^UI, added_element_size: common.Pixel_Dimensions) {
+			assert(ui.next_elem_pos == ui.top_left)
+			ui->increase_size_to(added_element_size)
+		}
+	} else {
+		ui.increase_size_to = proc(ui: ^UI, size: common.Pixel_Dimensions) {
+			ui.size = max_dims(ui.size, size)
+			if parent, ok := ui.parent.?; ok && parent.increase_size_to != nil {
+				parent->increase_size_to(
+					common.Pixel_Dimensions(ui.top_left - parent.top_left) + ui.size,
+				)
+			}
+		}
+		ui.after_add = proc(ui: ^UI, added_element_size: common.Pixel_Dimensions) {
+			assert(ui.next_elem_pos == ui.top_left)
+			ui->increase_size_to(added_element_size)
+		}
 	}
 	return ui
 }
 
-column :: proc(ui: ^UI, key := 0) -> UI {
-	id := id_from(ui.parent, key)
+margin :: proc(parent: ^UI, key := 0) -> UI {
+	return relative(parent, common.Screen_Pos(parent.styling.spacing), floating = true, key = key)
+}
 
-	ui := ui^
-	ui.parent = id
-	ui.top_left = ui.top_left
+row :: proc(parent: ^UI, key := 0) -> UI {
+	id := id_from(parent.id, key)
+
+	ui := parent^
+	ui.id = id
+	ui.parent = parent
+	ui.size = 0
+	ui.increase_size_to = proc(ui: ^UI, size: common.Pixel_Dimensions) {
+		ui.size = max_dims(ui.size, size)
+		ui.next_elem_pos.x = ui.top_left.x + ui.size.x + ui.styling.spacing.x
+		if parent, ok := ui.parent.?; ok && parent.increase_size_to != nil {
+			parent->increase_size_to(
+				common.Pixel_Dimensions(ui.top_left - parent.top_left) + ui.size,
+			)
+		}
+	}
 	ui.after_add = proc(ui: ^UI, size: common.Pixel_Dimensions) {
-		ui.top_left.y += ui.styling.spacing.y + size.y
+		ui->increase_size_to(common.Pixel_Dimensions(ui.next_elem_pos - ui.top_left) + size)
+	}
+	return ui
+}
+
+column :: proc(parent: ^UI, key := 0) -> UI {
+	id := id_from(parent.id, key)
+
+	ui := parent^
+	ui.id = id
+	ui.parent = parent
+	ui.size = 0
+	ui.increase_size_to = proc(ui: ^UI, size: common.Pixel_Dimensions) {
+		ui.size = max_dims(ui.size, size)
+		ui.next_elem_pos.y = ui.top_left.y + ui.size.y + ui.styling.spacing.y
+		if parent, ok := ui.parent.?; ok && parent.increase_size_to != nil {
+			parent->increase_size_to(
+				common.Pixel_Dimensions(ui.top_left - parent.top_left) + ui.size,
+			)
+		}
+	}
+	ui.after_add = proc(ui: ^UI, size: common.Pixel_Dimensions) {
+		ui->increase_size_to(common.Pixel_Dimensions(ui.next_elem_pos - ui.top_left) + size)
 	}
 	return ui
 }
 
 // Returns how often this button was pressed during the previous frame
 button :: proc(ui: ^UI, label: string, key := 0) -> uint {
-	id := id_from(ui.parent, label, key)
+	id := id_from(ui.id, label, key)
 
 	times_pressed: uint = 0
 
@@ -135,23 +180,23 @@ button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 	}
 
 	hovering :=
-		ui.input.mouse_pos.x >= ui.top_left.x &&
-		ui.input.mouse_pos.x < ui.top_left.x + button_size.x &&
-		ui.input.mouse_pos.y >= ui.top_left.y &&
-		ui.input.mouse_pos.y < ui.top_left.y + button_size.y
+		ui.input.mouse_pos.x >= ui.next_elem_pos.x &&
+		ui.input.mouse_pos.x < ui.next_elem_pos.x + button_size.x &&
+		ui.input.mouse_pos.y >= ui.next_elem_pos.y &&
+		ui.input.mouse_pos.y < ui.next_elem_pos.y + button_size.y
 	if hovering {
 		ui.state.hot = id
 	}
 
-	ui.render_api->draw_rect(ui.top_left, button_size, gray(active ? 50 : 200))
+	ui.render_api->draw_rect(ui.next_elem_pos, button_size, gray(active ? 50 : 200))
 	ui.render_api->draw_rect(
-		ui.top_left + (active ? 2 : 0),
+		ui.next_elem_pos + (active ? 2 : 0),
 		button_size - 2,
 		active ? gray(100) : hot ? gray(125) : gray(150),
 	)
 	ui.render_api->draw_text(
 		text,
-		ui.top_left + common.Screen_Pos(ui.styling.padding) + (active ? 1 : 0),
+		ui.next_elem_pos + common.Screen_Pos(ui.styling.padding) + (active ? 1 : 0),
 		gray(0),
 	)
 
