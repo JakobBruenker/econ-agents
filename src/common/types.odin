@@ -35,6 +35,11 @@ Screen_Pos :: distinct [2]Pixel_Unit
 Pixel_Dimensions :: distinct [2]Pixel_Unit
 Color :: distinct [4]u8 // RGBA
 
+Rect :: struct {
+	top_left: Screen_Pos,
+	size:     Pixel_Dimensions,
+}
+
 Font_Spacing :: enum {
 	Proportional,
 	Monospace,
@@ -54,12 +59,9 @@ Render_Api :: struct {
 		color: Color,
 	),
 	get_text_size: proc(this: ^Render_Api, text_with_layout: Text_With_Layout) -> Pixel_Dimensions,
-	draw_rect:     proc(
-		this: ^Render_Api,
-		top_left: Screen_Pos,
-		size: Pixel_Dimensions,
-		color: Color,
-	),
+	draw_rect:     proc(this: ^Render_Api, rect: Rect, color: Color),
+	begin_clip:    proc(this: ^Render_Api, rect: Rect),
+	end_clip:      proc(this: ^Render_Api),
 }
 
 Render :: #type proc(

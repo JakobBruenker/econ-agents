@@ -1,5 +1,6 @@
 package reagence_gui
 
+import "base:intrinsics"
 import "core:hash/xxhash"
 import "core:mem"
 
@@ -18,7 +19,7 @@ id_from_parent_data_key :: proc(parent: Maybe(UI_ID), data: $T, key: int) -> UI_
 	data_bytes: []u8
 	when T == string {
 		data_bytes = raw_data(data)[:len(data)]
-	} else when T == common.Screen_Pos || T == common.Pixel_Unit {
+	} else when intrinsics.type_base_type(T) == [2]common.Pixel_Unit || T == common.Pixel_Unit {
 		data_bytes = mem.any_to_bytes(data)
 	} else {
 		#assert(false, "Unsupported type for UI ID generation")
@@ -38,19 +39,48 @@ id_from :: proc {
 	id_from_parent_key,
 }
 
+rect_intersection :: proc(a, b: common.Rect) -> common.Rect {
+	min_x := max(a.top_left.x, b.top_left.x)
+	min_y := max(a.top_left.y, b.top_left.y)
+	max_x := min(a.top_left.x + a.size.x, b.top_left.x + b.size.x)
+	max_y := min(a.top_left.y + a.size.y, b.top_left.y + b.size.y)
+	return {top_left = {min_x, min_y}, size = {max(0, max_x - min_x), max(0, max_y - min_y)}}
+}
+
+clip_rect_intersection :: proc(parent: Maybe(common.Rect), this: common.Rect) -> common.Rect {
+	parent_rect, has_parent := parent.?
+	if !has_parent do return this
+	return rect_intersection(parent_rect, this)
+}
+
+in_rect :: proc(pos: common.Screen_Pos, rect: common.Rect) -> bool {
+	result :=
+		pos.x >= rect.top_left.x &&
+		pos.x < rect.top_left.x + rect.size.x &&
+		pos.y >= rect.top_left.y &&
+		pos.y < rect.top_left.y + rect.size.y
+	return result
+}
+
 UI :: struct {
 	id:               Maybe(UI_ID),
 	parent:           Maybe(^UI),
 	top_left:         common.Screen_Pos,
 	next_elem_pos:    common.Screen_Pos,
 	size:             common.Pixel_Dimensions,
+	clip_rect:        Maybe(common.Rect),
 	prev_state:       ^UI_State,
 	state:            ^UI_State,
 	input:            common.Input,
 	styling:          Styling,
 	render_api:       ^common.Render_Api,
 	increase_size_to: proc(ui: ^UI, size: common.Pixel_Dimensions),
-	after_add:        proc(ui: ^UI, added_element_size: common.Pixel_Dimensions),
+	add:              proc(
+		ui: ^UI,
+		added_element_size: common.Pixel_Dimensions,
+	) -> (
+		top_left: common.Screen_Pos
+	),
 }
 
 Styling :: struct {
@@ -66,28 +96,24 @@ max_dims :: proc(a, b: common.Pixel_Dimensions) -> common.Pixel_Dimensions {
 	return {max(a.x, b.x), max(a.y, b.y)}
 }
 
-// TODO these also need to call after_add, with their current size... which seems problematic because
-// we're adding the layouts before we add their contents...
-// Maybe we can somehow call the parent after_add as well?
-// You can't just always add spacing though since e.g. with a column for the horizontal spacing you need to take the max
-// But I guess if you keep a reference to your parent UI, you can update the parent UI's width/height whenever your own changes
-// Basically inside after_add we need to call the parent's increase_size_to well.
-relative :: proc(parent: ^UI, position: common.Screen_Pos, floating := false, key := 0) -> UI {
+relative :: proc(parent: ^UI, position: common.Screen_Pos, floating := true, key := 0) -> UI {
 	id := id_from(parent.id, position, key)
 
 	ui := parent^
 	ui.id = id
 	ui.parent = parent
+	ui.size = 0
 	ui.top_left = ui.top_left + position
 	ui.next_elem_pos = ui.top_left
-	ui.size = 0
+	ui.clip_rect = floating ? nil : parent.clip_rect // TODO should we just always clip?
 	if floating {
 		ui.increase_size_to = proc(ui: ^UI, size: common.Pixel_Dimensions) {
 			ui.size = max_dims(ui.size, size)
 		}
-		ui.after_add = proc(ui: ^UI, added_element_size: common.Pixel_Dimensions) {
-			assert(ui.next_elem_pos == ui.top_left)
+		ui.add = proc(ui: ^UI, added_element_size: common.Pixel_Dimensions) -> common.Screen_Pos {
 			ui->increase_size_to(added_element_size)
+			assert(ui.next_elem_pos == ui.top_left)
+			return ui.top_left
 		}
 	} else {
 		ui.increase_size_to = proc(ui: ^UI, size: common.Pixel_Dimensions) {
@@ -98,16 +124,17 @@ relative :: proc(parent: ^UI, position: common.Screen_Pos, floating := false, ke
 				)
 			}
 		}
-		ui.after_add = proc(ui: ^UI, added_element_size: common.Pixel_Dimensions) {
-			assert(ui.next_elem_pos == ui.top_left)
+		ui.add = proc(ui: ^UI, added_element_size: common.Pixel_Dimensions) -> common.Screen_Pos {
 			ui->increase_size_to(added_element_size)
+			assert(ui.next_elem_pos == ui.top_left)
+			return ui.top_left
 		}
 	}
 	return ui
 }
 
 margin :: proc(parent: ^UI, key := 0) -> UI {
-	return relative(parent, common.Screen_Pos(parent.styling.spacing), floating = true, key = key)
+	return relative(parent, common.Screen_Pos(parent.styling.spacing), floating = false, key = key)
 }
 
 row :: proc(parent: ^UI, key := 0) -> UI {
@@ -117,6 +144,9 @@ row :: proc(parent: ^UI, key := 0) -> UI {
 	ui.id = id
 	ui.parent = parent
 	ui.size = 0
+	ui.top_left = ui->add(ui.size)
+	ui.next_elem_pos = ui.top_left
+	ui.clip_rect = parent.clip_rect
 	ui.increase_size_to = proc(ui: ^UI, size: common.Pixel_Dimensions) {
 		ui.size = max_dims(ui.size, size)
 		ui.next_elem_pos.x = ui.top_left.x + ui.size.x + ui.styling.spacing.x
@@ -126,8 +156,10 @@ row :: proc(parent: ^UI, key := 0) -> UI {
 			)
 		}
 	}
-	ui.after_add = proc(ui: ^UI, size: common.Pixel_Dimensions) {
+	ui.add = proc(ui: ^UI, size: common.Pixel_Dimensions) -> common.Screen_Pos {
+		next_pos := ui.next_elem_pos
 		ui->increase_size_to(common.Pixel_Dimensions(ui.next_elem_pos - ui.top_left) + size)
+		return next_pos
 	}
 	return ui
 }
@@ -139,6 +171,9 @@ column :: proc(parent: ^UI, key := 0) -> UI {
 	ui.id = id
 	ui.parent = parent
 	ui.size = 0
+	ui.top_left = ui->add(ui.size)
+	ui.next_elem_pos = ui.top_left
+	ui.clip_rect = parent.clip_rect
 	ui.increase_size_to = proc(ui: ^UI, size: common.Pixel_Dimensions) {
 		ui.size = max_dims(ui.size, size)
 		ui.next_elem_pos.y = ui.top_left.y + ui.size.y + ui.styling.spacing.y
@@ -148,9 +183,36 @@ column :: proc(parent: ^UI, key := 0) -> UI {
 			)
 		}
 	}
-	ui.after_add = proc(ui: ^UI, size: common.Pixel_Dimensions) {
+	ui.add = proc(ui: ^UI, size: common.Pixel_Dimensions) -> common.Screen_Pos {
+		next_pos := ui.next_elem_pos
 		ui->increase_size_to(common.Pixel_Dimensions(ui.next_elem_pos - ui.top_left) + size)
+		return next_pos
 	}
+	return ui
+}
+
+pane :: proc(parent: ^UI, size: common.Pixel_Dimensions, draw_background := true, key := 0) -> UI {
+	id := id_from(parent.id, size, key)
+
+	ui := parent^
+	ui.id = id
+	ui.parent = parent
+	ui.size = size
+	ui.top_left = ui->add(size)
+	ui.next_elem_pos = ui.top_left
+	ui.increase_size_to = nil
+	clip_rect := clip_rect_intersection(parent.clip_rect, {ui.top_left, ui.size})
+	ui.clip_rect = clip_rect
+	ui.add = proc(ui: ^UI, added_element_size: common.Pixel_Dimensions) -> common.Screen_Pos {
+		return ui.top_left
+	}
+
+	if draw_background {
+		ui.render_api->begin_clip(clip_rect); defer ui.render_api->end_clip()
+		ui.render_api->draw_rect({ui.top_left, ui.size}, gray(220))
+		ui.render_api->draw_rect({ui.top_left + 1, ui.size - 2}, gray(255))
+	}
+
 	return ui
 }
 
@@ -164,6 +226,10 @@ button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 	text_size := ui.render_api->get_text_size(text)
 	button_size := text_size + 2 * common.Pixel_Dimensions(ui.styling.padding)
 
+	assert(ui.add != nil)
+	top_left := ui.add != nil ? ui->add(button_size) : ui.top_left
+	clip_rect := clip_rect_intersection(ui.clip_rect, {top_left, button_size})
+
 	hot := ui.prev_state.hot == id
 	active := ui.prev_state.active == id
 	left_mouse := ui.input.mouse_buttons[.Left]
@@ -172,34 +238,35 @@ button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 
 	if active {
 		if left_mouse_went_up {
-			if hot do times_pressed = (left_mouse.half_transitions + 1) / 2
+			if hot do times_pressed = (left_mouse.half_transitions + (left_mouse.ended_down ? 0 : 1)) / 2
 			ui.state.active = nil
 		}
 	} else if hot {
-		if left_mouse_went_down do ui.state.active = id
+		if left_mouse_went_down {
+			if left_mouse.ended_down {
+				ui.state.active = id
+			} else {
+				// TODO button has to activate here if there are multiple half transitions and hovering is true
+			}
+		}
 	}
 
-	hovering :=
-		ui.input.mouse_pos.x >= ui.next_elem_pos.x &&
-		ui.input.mouse_pos.x < ui.next_elem_pos.x + button_size.x &&
-		ui.input.mouse_pos.y >= ui.next_elem_pos.y &&
-		ui.input.mouse_pos.y < ui.next_elem_pos.y + button_size.y
+	hovering := in_rect(ui.input.mouse_pos, clip_rect)
 	if hovering {
 		ui.state.hot = id
 	}
 
-	ui.render_api->draw_rect(ui.next_elem_pos, button_size, gray(active ? 50 : 200))
+	ui.render_api->begin_clip(clip_rect); defer ui.render_api->end_clip()
+	ui.render_api->draw_rect({top_left, button_size}, gray(active ? 50 : 200))
 	ui.render_api->draw_rect(
-		ui.next_elem_pos + (active ? 2 : 0),
-		button_size - 2,
+		{top_left + (active ? 2 : 0), button_size - 2},
 		active ? gray(100) : hot ? gray(125) : gray(150),
 	)
 	ui.render_api->draw_text(
 		text,
-		ui.next_elem_pos + common.Screen_Pos(ui.styling.padding) + (active ? 1 : 0),
+		top_left + common.Screen_Pos(ui.styling.padding) + (active ? 1 : 0),
 		gray(0),
 	)
 
-	if ui.after_add != nil do ui->after_add(button_size)
 	return times_pressed
 }

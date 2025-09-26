@@ -50,7 +50,6 @@ VET_FLAGS=" \
 -vet-cast \
 -vet-semicolon \
 -vet-shadowing \
--vet-style \
 -vet-tabs \
 -vet-unused \
 -vet-unused-imports \
@@ -77,8 +76,9 @@ fix_paths() {
     sed "s|/$GENERATED_DIR/|/$SRC_DIR/|g" >&2
 }
 
+# NB: There are some cases where ols's formatting doesn't respect -strict-style, which is why it's not enabled
 check_with_warnings() {
-    odin check "$@" -strict-style $VET_FLAGS $COMMON_FLAGS 2>&1 | \
+    odin check "$@" $VET_FLAGS $COMMON_FLAGS 2>&1 | \
         sed -E -e 's/\x1b\[[0-9;]*9?1m[[:space:]]*Error\b:?/\x1b[33mWarning/g' \
                -e "s|/$GENERATED_DIR/|/$SRC_DIR/|g" 1>&2 &
 }

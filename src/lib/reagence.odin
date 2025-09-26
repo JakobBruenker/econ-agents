@@ -45,7 +45,19 @@ render: common.Render : proc(
 
 	{
 		group := gui.relative(&ui, {200, 300})
-		row := gui.row(&group)
+		pane := gui.pane(&group, {350, 300})
+		stuff := gui.margin(&pane)
+		row := gui.row(&stuff)
+		// TODO: make this possible
+		// row := gui.row(ref[gui.margin(ref[gui.pane(ref[gui.relative(&ui, {200, 300})], {350, 300})])])
+		// or maybe
+		// row := gui.row(ref[gui.margin(ref[gui.pane({250, 300}, ref[gui.relative({200, 300}, &ui)])])])
+		// though maybe I think the stuff with just one arg is important so maybe
+		// group := gui.relative(&ui, {200, 300})
+		// pane := gui.pane(&group, {350, 300})
+		// row := gui.row(ref[gui.margin(pane)])
+		// or maybe
+		// row := gui[{ui, relative({200, 300}), pane({350, 300}), margin(), row()}]
 		for i in 0 ..< 3 {
 			column := gui.column(&row)
 			for j in 0 ..< 4 {

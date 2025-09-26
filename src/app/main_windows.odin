@@ -135,6 +135,10 @@ choose_font :: proc(render_data: ^Render_Data, spacing: common.Font_Spacing) -> 
 	}
 }
 
+rect_ints :: proc(rect: common.Rect) -> (x, y, width, height: i32) {
+	return i32(rect.top_left.x), i32(rect.top_left.y), i32(rect.size.x), i32(rect.size.y)
+}
+
 build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 	api := common.Render_Api {
 		_render_data = render_data,
@@ -172,19 +176,14 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 				common.Pixel_Unit(math.round(size.y)),
 			}
 		},
-		draw_rect = proc(
-			_: ^common.Render_Api,
-			top_left: common.Screen_Pos,
-			size: common.Pixel_Dimensions,
-			color: common.Color,
-		) {
-			raylib.DrawRectangle(
-				i32(top_left.x),
-				i32(top_left.y),
-				i32(size.x),
-				i32(size.y),
-				raylib.Color(color),
-			)
+		draw_rect = proc(_: ^common.Render_Api, rect: common.Rect, color: common.Color) {
+			raylib.DrawRectangle(rect_ints(rect), raylib.Color(color))
+		},
+		begin_clip = proc(this: ^common.Render_Api, rect: common.Rect) {
+			raylib.BeginScissorMode(rect_ints(rect))
+		},
+		end_clip = proc(this: ^common.Render_Api) {
+			raylib.EndScissorMode()
 		},
 	}
 	return api
