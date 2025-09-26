@@ -33,7 +33,6 @@ render: common.Render : proc(
 		1 / time.duration_seconds(frame_stats.last_work_duration),
 		time.duration_milliseconds(frame_stats.last_work_duration),
 	)
-	api->draw_text({fps_text, .Proportional}, {5, 5}, {50, 50, 50, 255})
 
 	ui := gui.UI {
 		input = input,
@@ -45,8 +44,8 @@ render: common.Render : proc(
 	defer game_state.ui = ui.state^
 
 	{
-		absolute := gui.absolute(&ui, {0, 0})
-		column := gui.column(&absolute)
+		padded := gui.padded(&ui)
+		column := gui.column(&padded)
 		if clicks := gui.button(&column, "Test Button 12345"); clicks > 0 {
 			log.infof("%v Test Button Pressed", clicks)
 		}
@@ -54,4 +53,6 @@ render: common.Render : proc(
 			log.infof("%v Another Button Pressed", clicks)
 		}
 	}
+
+	api->draw_text({fps_text, .Proportional}, {5, 5}, {50, 50, 50, 255})
 }

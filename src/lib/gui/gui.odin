@@ -43,7 +43,7 @@ UI :: struct {
 	top_left:   common.Screen_Pos,
 	prev_state: ^UI_State,
 	state:      ^UI_State,
-	input:      common.Input, // TODO should this really be in UI?
+	input:      common.Input,
 	styling:    Styling,
 	render_api: ^common.Render_Api,
 	after_add:  proc(ui: ^UI, size: common.Pixel_Dimensions),
@@ -58,13 +58,32 @@ gray :: proc(v: u8) -> common.Color {
 	return {v, v, v, 255}
 }
 
-absolute :: proc(ui: ^UI, position: common.Screen_Pos, key := 0) -> UI {
+// TODO these also need to call after_add, with their current size... which seems problematic because
+// we're adding the layouts before we add their contents...
+// Maybe we can somehow call the parent after_add as well?
+// You can't just always add spacing though since e.g. with a column for the horizontal spacing you need to take the max
+// But I guess if you keep a reference to your parent UI, you can update the parent UI's width/height whenever your own changes
+absolute :: proc(
+	ui: ^UI,
+	position: common.Screen_Pos,
+	increase_parent_size := false,
+	key := 0,
+) -> UI {
 	id := id_from(ui.parent, position, key)
 
 	ui := ui^
 	ui.parent = id
 	ui.top_left = ui.top_left + position
 	return ui
+}
+
+padded :: proc(ui: ^UI, key := 0) -> UI {
+	return absolute(
+		ui,
+		common.Screen_Pos(ui.styling.padding),
+		increase_parent_size = true,
+		key = key,
+	)
 }
 
 row :: proc(ui: ^UI, key := 0) -> UI {
