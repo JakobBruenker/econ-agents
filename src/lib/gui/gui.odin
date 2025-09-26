@@ -236,6 +236,8 @@ button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 	left_mouse_went_down := left_mouse.ended_down && left_mouse.half_transitions > 0
 	left_mouse_went_up := !left_mouse.ended_down && left_mouse.half_transitions > 0
 
+	hovering := in_rect(ui.input.mouse_pos, clip_rect)
+
 	if active {
 		if left_mouse_went_up {
 			if hot do times_pressed = (left_mouse.half_transitions + (left_mouse.ended_down ? 0 : 1)) / 2
@@ -245,13 +247,12 @@ button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 		if left_mouse_went_down {
 			if left_mouse.ended_down {
 				ui.state.active = id
-			} else {
-				// TODO button has to activate here if there are multiple half transitions and hovering is true
+			} else if hovering && left_mouse.half_transitions > 1 {
+				times_pressed = (left_mouse.half_transitions + 1) / 2
 			}
 		}
 	}
 
-	hovering := in_rect(ui.input.mouse_pos, clip_rect)
 	if hovering {
 		ui.state.hot = id
 	}
