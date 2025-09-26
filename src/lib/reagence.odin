@@ -36,17 +36,22 @@ render: common.Render : proc(
 	api->draw_text({fps_text, .Proportional}, {5, 5}, {50, 50, 50, 255})
 
 	ui := gui.UI {
-		input      = input,
+		input = input,
 		render_api = api,
 		prev_state = &game_state.ui,
-		state      = &{active = game_state.ui.active, hot = nil},
+		styling = {padding = 8, spacing = 8},
+		state = &{active = game_state.ui.active, hot = nil},
 	}
 	defer game_state.ui = ui.state^
 
-	if clicks := gui.button(gui.absolute(ui, {10, 30}), "Test Button 12345"); clicks > 0 {
-		log.infof("%v Test Button Pressed", clicks)
-	}
-	if clicks := gui.button(gui.absolute(ui, {100, 300}), "Another Button"); clicks > 0 {
-		log.infof("%v Another Button Pressed", clicks)
+	{
+		absolute := gui.absolute(&ui, {0, 0})
+		column := gui.column(&absolute)
+		if clicks := gui.button(&column, "Test Button 12345"); clicks > 0 {
+			log.infof("%v Test Button Pressed", clicks)
+		}
+		if clicks := gui.button(&column, "Another Button"); clicks > 0 {
+			log.infof("%v Another Button Pressed", clicks)
+		}
 	}
 }

@@ -5,7 +5,6 @@ import "core:mem"
 
 import "../../common"
 
-
 // Hot: item focused/hovered
 // Active: item being interacted with (e.g. mouse button held down on it)
 UI_State :: struct {
@@ -15,11 +14,11 @@ UI_State :: struct {
 
 UI_ID :: distinct u64
 
-id_from :: proc(parent: Maybe(UI_ID), data: $T, key: int) -> UI_ID {
+id_from_parent_data_key :: proc(parent: Maybe(UI_ID), data: $T, key: int) -> UI_ID {
 	data_bytes: []u8
 	when T == string {
 		data_bytes = raw_data(data)[:len(data)]
-	} else when T == common.Screen_Pos {
+	} else when T == common.Screen_Pos || T == common.Pixel_Unit {
 		data_bytes = mem.any_to_bytes(data)
 	} else {
 		#assert(false, "Unsupported type for UI ID generation")
@@ -29,40 +28,77 @@ id_from :: proc(parent: Maybe(UI_ID), data: $T, key: int) -> UI_ID {
 	return UI_ID(hash)
 }
 
+id_from_parent_key :: proc(parent: Maybe(UI_ID), key: int) -> UI_ID {
+	hash := xxhash.XXH3_64_with_seed(mem.any_to_bytes(key), u64(parent.? or_else 0))
+	return UI_ID(hash)
+}
+
+id_from :: proc {
+	id_from_parent_data_key,
+	id_from_parent_key,
+}
+
 UI :: struct {
 	parent:     Maybe(UI_ID),
 	top_left:   common.Screen_Pos,
 	prev_state: ^UI_State,
 	state:      ^UI_State,
-	input:      common.Input,
+	input:      common.Input, // TODO should this really be in UI?
+	styling:    Styling,
 	render_api: ^common.Render_Api,
+	after_add:  proc(ui: ^UI, size: common.Pixel_Dimensions),
 }
 
-PADDING :: 8
-BORDER_THICKNESS :: 4
+Styling :: struct {
+	padding: [2]common.Pixel_Unit,
+	spacing: [2]common.Pixel_Unit,
+}
 
 gray :: proc(v: u8) -> common.Color {
 	return {v, v, v, 255}
 }
 
-absolute :: proc(ui: UI, position: common.Screen_Pos, key := 0) -> UI {
+absolute :: proc(ui: ^UI, position: common.Screen_Pos, key := 0) -> UI {
 	id := id_from(ui.parent, position, key)
 
-	ui := ui
+	ui := ui^
 	ui.parent = id
 	ui.top_left = ui.top_left + position
 	return ui
 }
 
+row :: proc(ui: ^UI, key := 0) -> UI {
+	id := id_from(ui.parent, key)
+
+	ui := ui^
+	ui.parent = id
+	ui.after_add = proc(ui: ^UI, size: common.Pixel_Dimensions) {
+		ui.top_left.x += ui.styling.spacing.x + size.x
+	}
+	return ui
+}
+
+column :: proc(ui: ^UI, key := 0) -> UI {
+	id := id_from(ui.parent, key)
+
+	ui := ui^
+	ui.parent = id
+	ui.top_left = ui.top_left
+	ui.after_add = proc(ui: ^UI, size: common.Pixel_Dimensions) {
+		ui.top_left.y += ui.styling.spacing.y + size.y
+	}
+	return ui
+}
+
 // Returns how often this button was pressed during the previous frame
-button :: proc(ui: UI, label: string, key := 0) -> uint {
+button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 	id := id_from(ui.parent, label, key)
 
 	times_pressed: uint = 0
 
 	text := common.Text_With_Layout{label, .Proportional}
 	text_size := ui.render_api->get_text_size(text)
-	button_size := text_size + 2 * common.Pixel_Dimensions{PADDING, PADDING}
+	button_size := text_size + 2 * common.Pixel_Dimensions(ui.styling.padding)
 
 	hot := ui.prev_state.hot == id
 	active := ui.prev_state.active == id
@@ -94,6 +130,12 @@ button :: proc(ui: UI, label: string, key := 0) -> uint {
 		button_size - 2,
 		active ? gray(100) : hot ? gray(125) : gray(150),
 	)
-	ui.render_api->draw_text(text, ui.top_left + PADDING + (active ? 1 : 0), gray(0))
+	ui.render_api->draw_text(
+		text,
+		ui.top_left + common.Screen_Pos(ui.styling.padding) + (active ? 1 : 0),
+		gray(0),
+	)
+
+	if ui.after_add != nil do ui->after_add(button_size)
 	return times_pressed
 }
