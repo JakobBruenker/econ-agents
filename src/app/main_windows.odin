@@ -4,6 +4,7 @@ import "base:intrinsics"
 import "base:runtime"
 import "core:c"
 import "core:c/libc"
+import "core:fmt"
 import "core:log"
 import "core:math"
 import "core:strings"
@@ -189,6 +190,28 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 	return api
 }
 
+Timings :: struct {
+	frame_start,
+	dll_check_done,
+	got_input,
+	render_start,
+	render_end,
+	drawing_done,
+	sleep_end: time.Tick,
+}
+
+show_timings :: proc(timings: Timings) -> string {
+	return fmt.tprintf(
+		"Timings (in ms):\n  DLL check: %.02f\n  Get input: %.02f\n  InitDrawing: %.02f\n  Render: %.02f\n  Drawing: %.02f\n  Sleep: %.02f\n",
+		time.duration_milliseconds(time.tick_diff(timings.frame_start, timings.dll_check_done)),
+		time.duration_milliseconds(time.tick_diff(timings.dll_check_done, timings.got_input)),
+		time.duration_milliseconds(time.tick_diff(timings.got_input, timings.render_start)),
+		time.duration_milliseconds(time.tick_diff(timings.render_start, timings.render_end)),
+		time.duration_milliseconds(time.tick_diff(timings.render_end, timings.drawing_done)),
+		time.duration_milliseconds(time.tick_diff(timings.drawing_done, timings.sleep_end)),
+	)
+}
+
 platform_main :: proc() {
 	desired_scheduler_ms: win.DWORD = 1
 	sleep_is_granular := win.timeBeginPeriod(desired_scheduler_ms) == win.TIMERR_NOERROR
@@ -269,7 +292,7 @@ platform_main :: proc() {
 		},
 	)
 
-	raylib.SetConfigFlags({.MSAA_4X_HINT, .VSYNC_HINT})
+	raylib.SetConfigFlags({.MSAA_4X_HINT})
 	window_width: i32 = 1280
 	window_height: i32 = 720
 	raylib.InitWindow(window_width, window_height, "Reagence")
@@ -298,11 +321,16 @@ platform_main :: proc() {
 		context.temp_allocator = arena.arena.backing_allocator
 		context.allocator = context.temp_allocator
 
+		timings: Timings
+		timings.frame_start = frame_start_tick
+
 		new_dll_write_time := win32_get_file_last_write_time(orig_dll_path)
 		if win.CompareFileTime(&new_dll_write_time, &game.dll_last_write_time) != 0 {
 			win32_unload_game_code(&game)
 			game = win32_load_game_code(orig_dll_path, copy_dll_path)
 		}
+
+		timings.dll_check_done = time.tick_now()
 
 		mouse_pos := raylib.GetMousePosition()
 		input := common.Input {
@@ -327,9 +355,13 @@ platform_main :: proc() {
 		}
 		defer last_input = input
 
+		timings.got_input = time.tick_now()
+
 		{
 			raylib.BeginDrawing(); defer raylib.EndDrawing()
 			raylib.ClearBackground(raylib.RAYWHITE)
+
+			timings.render_start = time.tick_now()
 
 			game.render(
 				&render_api,
@@ -344,10 +376,15 @@ platform_main :: proc() {
 					last_work_duration = last_work_duration,
 				},
 			)
+
+			timings.render_end = time.tick_now()
 		}
 
-		last_work_duration = time.tick_since(frame_start_tick)
+		timings.drawing_done = time.tick_now()
+
+		last_work_duration = time.tick_diff(frame_start_tick, timings.drawing_done)
 		elapsed_duration := last_work_duration
+		warn_about_timings := false
 		if elapsed_duration < target_duration_per_frame {
 			if sleep_is_granular {
 				sleep_for := target_duration_per_frame - elapsed_duration - 1 * time.Millisecond // safety margin
@@ -362,13 +399,27 @@ platform_main :: proc() {
 			}
 			for elapsed_duration < target_duration_per_frame do elapsed_duration = time.tick_since(frame_start_tick)
 		} else {
-			log.warnf(
-				"Work for frame took too long: %.02fms",
-				time.duration_milliseconds(elapsed_duration - target_duration_per_frame),
-			)
+			// TODO This happens fairly frequently and seeingly randomly. Most of the time is taken up by raylib's drawing, up to 60ms.
+			// Obviously it shouldn't happen.
+			warn_about_timings = true
 		}
 
-		last_frame_duration = time.tick_since(frame_start_tick)
-		frame_start_tick = time.tick_now()
+		timings.sleep_end = time.tick_now()
+
+		frame_end_tick := time.tick_now()
+
+		when ODIN_DEBUG {
+			if warn_about_timings {
+				log.warnf(
+					"Work for frame took too long: %.02fms over target (%0.2fms) \n%s",
+					time.duration_milliseconds(last_work_duration - target_duration_per_frame),
+					time.duration_milliseconds(target_duration_per_frame),
+					show_timings(timings),
+				)
+			}
+		}
+
+		last_frame_duration = time.tick_diff(frame_start_tick, frame_end_tick)
+		frame_start_tick = frame_end_tick
 	}
 }
