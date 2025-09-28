@@ -1,7 +1,20 @@
 #!/bin/bash
 set -e
 
-COMMON_FLAGS="" # used for building and checking
+# version: date-commit[-dirty]
+DATE_PREFIX=$(TZ=UTC git show -s --format=%cd --date=format:%Y-%m-%d HEAD 2>/dev/null)
+COMMIT_HASH=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+if [ -n "$DATE_PREFIX" ]; then
+    VERSION="$DATE_PREFIX-$COMMIT_HASH"
+else
+    VERSION="$COMMIT_HASH"
+fi
+
+if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+    VERSION+="-dirty"
+fi
+
+COMMON_FLAGS="-define:REAGENCE_VERSION=$VERSION" # used for building and checking
 BUILD_FLAGS="-define:RAYLIB_SHARED=true"
 RUN_PROGRAM=false
 HOT_RELOAD=false # don't build platform layer
