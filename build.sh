@@ -5,6 +5,8 @@ COMMON_FLAGS="" # used for building and checking
 BUILD_FLAGS="-define:RAYLIB_SHARED=true"
 RUN_PROGRAM=false
 HOT_RELOAD=false # don't build platform layer
+META_FLAGS=""
+IS_META_DEBUG=false
 
 for arg in "$@"; do
     if [ "$arg" = "--release" ]; then
@@ -17,6 +19,12 @@ for arg in "$@"; do
         RUN_PROGRAM=true
     elif [ "$arg" = "--hot-reload" ]; then
         HOT_RELOAD=true
+    elif [ "$arg" = "--meta-debug" ]; then
+        META_FLAGS+=" -debug"
+        IS_META_DEBUG=true
+    elif [[ "$arg" == --* ]]; then
+        echo "Unknown argument: $arg"
+        exit 1
     fi
 done
 
@@ -58,12 +66,12 @@ VET_FLAGS=" \
 
 export FORCE_COLOR=1
 
-# Check if meta build is needed (if any file in META_DIR is newer than meta.exe)
-if [ ! -f "$META_BUILD_DIR/$META_EXE" ] || [ -n "$(find "$META_DIR" -newer "$META_BUILD_DIR/$META_EXE" 2>/dev/null)" ]; then
+# Check if meta build is needed (if any file in META_DIR is newer than meta.exe or if --meta-debug is set)
+if [ ! -f "$META_BUILD_DIR/$META_EXE" ] || [ -n "$(find "$META_DIR" -newer "$META_BUILD_DIR/$META_EXE" 2>/dev/null)" ] || [ "$IS_META_DEBUG" = true ]; then
     echo "Rebuilding meta..."
     rm -rf "$META_BUILD_DIR"
     mkdir -p "$META_BUILD_DIR"
-    odin build $META_DIR -out:"$META_BUILD_DIR/$META_EXE" -strict-style $VET_FLAGS
+    odin build $META_DIR -out:"$META_BUILD_DIR/$META_EXE" -strict-style $VET_FLAGS $META_FLAGS
 fi
 if [ "$HOT_RELOAD" = true ]; then
     mkdir -p generated

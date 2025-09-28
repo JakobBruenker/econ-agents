@@ -36,33 +36,20 @@ render: common.Render : proc(
 
 	ui := gui.UI {
 		input = input,
-		render_api = api,
-		prev_state = &game_state.ui,
+		render_api = api, // TODO make a wrapper that applies scaling
 		styling = {padding = 5, spacing = 8},
+		prev_state = &game_state.ui,
 		state = &{active = game_state.ui.active, hot = nil},
 	}
 	defer game_state.ui = ui.state^
 
 	{
-		group := gui.relative(&ui, {200, 300})
-		pane := gui.pane(&group, {350, 300})
-		stuff := gui.margin(&pane)
-		row := gui.row(&stuff)
-		// TODO: make this possible
-		// row := gui.row(ref[gui.margin(ref[gui.pane(ref[gui.relative(&ui, {200, 300})], {350, 300})])])
-		// or maybe
-		// row := gui.row(ref[gui.margin(ref[gui.pane({250, 300}, ref[gui.relative({200, 300}, &ui)])])])
-		// though maybe I think the stuff with just one arg is important so maybe
-		// group := gui.relative(&ui, {200, 300})
-		// pane := gui.pane(&group, {350, 300})
-		// row := gui.row(ref[gui.margin(pane)])
-		// or maybe
-		// row := gui[{ui, relative({200, 300}), pane({350, 300}), margin(), row()}]
+		row := gui[{ui, relative({200, 300}), pane({350, 300}), margin(), row()}]
 		for i in 0 ..< 3 {
 			column := gui.column(&row)
 			for j in 0 ..< 4 {
 				if j * 3 + i != 7 {
-					if clicks := gui.button(&column, fmt.tprintf("Button %v", j * 3 + i + 1));
+					if clicks := gui[{column, button(fmt.tprintf("Button %v", j * 3 + i + 1))}];
 					   clicks > 0 {
 						log.infof("Button %v pressed %v times", j * 3 + i + 1, clicks)
 					}
