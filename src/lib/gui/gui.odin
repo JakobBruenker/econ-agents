@@ -86,8 +86,9 @@ UI :: struct {
 }
 
 Styling :: struct {
-	padding: [2]common.Pixel_Unit,
-	spacing: [2]common.Pixel_Unit,
+	padding:   [2]common.Pixel_Unit,
+	spacing:   [2]common.Pixel_Unit,
+	font_size: common.Pixel_Unit,
 }
 
 gray :: proc(v: u8) -> common.Color {
@@ -98,6 +99,7 @@ max_dims :: proc(a, b: common.Pixel_Dimensions) -> common.Pixel_Dimensions {
 	return {max(a.x, b.x), max(a.y, b.y)}
 }
 
+// TODO maybe this should be called offset
 relative :: proc(parent: ^UI, position: common.Screen_Pos, floating := true, key := 0) -> UI {
 	id := id_from(parent.id, position, key)
 
@@ -225,7 +227,7 @@ button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 	times_pressed: uint = 0
 
 	text := common.Text_With_Layout{label, .Proportional}
-	text_size := ui.render_api->get_text_size(text)
+	text_size := ui.render_api->get_text_size(ui.styling.font_size, text)
 	button_size := text_size + 2 * common.Pixel_Dimensions(ui.styling.padding)
 
 	assert(ui.add != nil)
@@ -268,6 +270,7 @@ button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 	)
 	ui.render_api->draw_text(
 		ui.state.scale,
+		ui.styling.font_size,
 		text,
 		top_left + common.Screen_Pos(ui.styling.padding) + (active ? 1 : 0),
 		gray(0),

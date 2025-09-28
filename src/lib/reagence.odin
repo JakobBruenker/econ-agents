@@ -40,7 +40,7 @@ render: common.Render : proc(
 	ui := gui.UI {
 		input = input,
 		render_api = api,
-		styling = {padding = 5, spacing = 8},
+		styling = {padding = {5, 3}, spacing = 8, font_size = 16},
 		prev_state = &game_state.ui,
 		state = &{active = game_state.ui.active, hot = nil, scale = game_state.ui.scale},
 	}
@@ -56,7 +56,7 @@ render: common.Render : proc(
 			column := gui[{row, column()}]
 			for j in 0 ..< 4 {
 				if j * 3 + i != 7 {
-					if clicks := gui[{column, button(fmt.tprintf("Button %v", j * 3 + i + 1))}];
+					if clicks := gui[{column, button(fmt.tprintf("Button g%v", j * 3 + i + 1))}];
 					   clicks > 0 {
 						log.infof("Button %v pressed %v times", j * 3 + i + 1, clicks)
 					}
@@ -65,5 +65,11 @@ render: common.Render : proc(
 		}
 	}
 
-	api->draw_text(ui.state.scale, {fps_text, .Monospace}, {5, 5}, {50, 50, 50, 255})
+	api->draw_text(
+		ui.state.scale,
+		ui.styling.font_size,
+		{fps_text, .Monospace},
+		{5, 5},
+		{50, 50, 50, 255},
+	)
 }

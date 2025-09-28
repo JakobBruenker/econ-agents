@@ -120,19 +120,20 @@ win32_get_exe_rel_file_path :: proc(
 }
 
 Render_Data :: struct {
-	font_mono: raylib.Font,
-	font_prop: raylib.Font,
+	last_font_size: common.Pixel_Unit,
+	fonts:          [common.Font_Spacing]raylib.Font,
 }
 
+// TODO do we need this at all?
 choose_font :: proc(render_data: ^Render_Data, spacing: common.Font_Spacing) -> raylib.Font {
 	switch spacing {
 	case .Monospace:
-		return render_data.font_mono
+		return render_data.fonts[.Monospace]
 	case .Proportional:
-		return render_data.font_prop
+		return render_data.fonts[.Proportional]
 	case:
 		assert(false, "unreachable")
-		return render_data.font_prop
+		return render_data.fonts[.Proportional]
 	}
 }
 
@@ -153,29 +154,39 @@ rect_ints :: proc(scale: f32, rect: common.Rect) -> (x, y, width, height: i32) {
 	return
 }
 
+FONT_SPACING :: 0.5
+
 build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 	api := common.Render_Api {
 		_render_data = render_data,
 		draw_text = proc(
 			this: ^common.Render_Api,
 			scale: f32,
+			font_size: common.Pixel_Unit,
 			text_with_layout: common.Text_With_Layout,
 			top_left: common.Screen_Pos,
 			color: common.Color,
 		) {
 			render_data := cast(^Render_Data)(this._render_data)
+			if font_size == 0 do return
+			scaled_font_size := common.Pixel_Unit(scale) * font_size
+			if scaled_font_size != render_data.last_font_size {
+				render_data.fonts = load_fonts(scaled_font_size)
+				render_data.last_font_size = scaled_font_size
+			}
 			font := choose_font(render_data, text_with_layout.spacing)
 			raylib.DrawTextEx(
 				font,
 				strings.clone_to_cstring(text_with_layout.text),
 				scale * raylib.Vector2{f32(top_left.x), f32(top_left.y)},
-				scale * f32(font.baseSize),
-				scale * 2,
+				f32(scaled_font_size),
+				scale * FONT_SPACING,
 				raylib.Color(color),
 			)
 		},
 		get_text_size = proc(
 			this: ^common.Render_Api,
+			font_size: common.Pixel_Unit,
 			text_with_layout: common.Text_With_Layout,
 		) -> common.Pixel_Dimensions {
 			render_data := cast(^Render_Data)(this._render_data)
@@ -183,8 +194,8 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 			size := raylib.MeasureTextEx(
 				font,
 				strings.clone_to_cstring(text_with_layout.text),
-				f32(font.baseSize),
-				2,
+				f32(font_size),
+				FONT_SPACING,
 			)
 			return common.Pixel_Dimensions{common.Pixel_Unit(size.x), common.Pixel_Unit(size.y)}
 		},
@@ -227,6 +238,14 @@ show_timings :: proc(timings: Timings) -> string {
 		time.duration_milliseconds(time.tick_diff(timings.render_end, timings.drawing_done)),
 		time.duration_milliseconds(time.tick_diff(timings.drawing_done, timings.sleep_end)),
 	)
+}
+
+load_fonts :: proc(font_size: common.Pixel_Unit) -> [common.Font_Spacing]raylib.Font {
+	DATA_DIR :: "data/"
+	FONTS_DIR :: DATA_DIR + "fonts/"
+	font_mono := raylib.LoadFontEx(FONTS_DIR + "RobotoMono-Regular.ttf", i32(font_size), nil, 0)
+	font_prop := raylib.LoadFontEx(FONTS_DIR + "Roboto-Regular.ttf", i32(font_size), nil, 0)
+	return {.Monospace = font_mono, .Proportional = font_prop}
 }
 
 platform_main :: proc() {
@@ -317,15 +336,7 @@ platform_main :: proc() {
 	// TODO use
 	// camera := raylib.Camera{{0, 10, 10}, {0, 0, 0}, {0, 1, 0}, 45, .PERSPECTIVE}
 
-	DATA_DIR :: "data/"
-	FONTS_DIR :: DATA_DIR + "fonts/"
-	font_mono := raylib.LoadFont(FONTS_DIR + "RobotoMono-Regular.ttf")
-	font_prop := raylib.LoadFont(FONTS_DIR + "Roboto-Regular.ttf")
-	// TODO find better way to get fonts to look good when scaled, maybe https://www.raylib.com/examples/text/loader.html?name=text_font_sdf
-	raylib.SetTextureFilter(font_mono.texture, .BILINEAR)
-	raylib.SetTextureFilter(font_prop.texture, .BILINEAR)
-
-	render_api := build_render_api(&Render_Data{font_mono, font_prop})
+	render_api := build_render_api(&Render_Data{})
 
 	last_work_duration, last_frame_duration: time.Duration
 
