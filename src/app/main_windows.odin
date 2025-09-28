@@ -137,20 +137,24 @@ choose_font :: proc(render_data: ^Render_Data, spacing: common.Font_Spacing) -> 
 	}
 }
 
+to_base :: proc(a: $T) -> intrinsics.type_base_type(T) {
+	return intrinsics.type_base_type(T)(a)
+}
+
 rect_vecs :: proc(scale: f32, rect: common.Rect) -> (position, size: raylib.Vector2) {
 	scaled_rect := common.scale_rect(scale, rect)
-	position = {f32(scaled_rect.top_left.x), f32(scaled_rect.top_left.y)}
-	size = {f32(scaled_rect.size.x), f32(scaled_rect.size.y)}
+	position = {to_base(scaled_rect.top_left.x), to_base(scaled_rect.top_left.y)}
+	size = {to_base(scaled_rect.size.x), to_base(scaled_rect.size.y)}
 	return
 }
 
 rect_ints :: proc(scale: f32, rect: common.Rect) -> (x, y, width, height: i32) {
 	scaled_rect := common.scale_rect(scale, rect)
 	x, y, width, height =
-		i32(math.floor(f32(scaled_rect.top_left.x))),
-		i32(math.floor(f32(scaled_rect.top_left.y))),
-		i32(math.ceil(f32(scaled_rect.size.x))),
-		i32(math.ceil(f32(scaled_rect.size.y)))
+		i32(math.floor(to_base(scaled_rect.top_left.x))),
+		i32(math.floor(to_base(scaled_rect.top_left.y))),
+		i32(math.ceil(to_base(scaled_rect.size.x))),
+		i32(math.ceil(to_base(scaled_rect.size.y)))
 	return
 }
 
@@ -178,8 +182,8 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 			raylib.DrawTextEx(
 				font,
 				strings.clone_to_cstring(text_with_layout.text),
-				scale * raylib.Vector2{f32(top_left.x), f32(top_left.y)},
-				f32(scaled_font_size),
+				scale * raylib.Vector2{to_base(top_left.x), to_base(top_left.y)},
+				to_base(scaled_font_size),
 				scale * FONT_SPACING,
 				raylib.Color(color),
 			)
@@ -194,7 +198,7 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 			size := raylib.MeasureTextEx(
 				font,
 				strings.clone_to_cstring(text_with_layout.text),
-				f32(font_size),
+				to_base(font_size),
 				FONT_SPACING,
 			)
 			return common.Pixel_Dimensions{common.Pixel_Unit(size.x), common.Pixel_Unit(size.y)}
