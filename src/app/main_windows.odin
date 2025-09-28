@@ -7,6 +7,7 @@ import "core:c/libc"
 import "core:fmt"
 import "core:log"
 import "core:math"
+import "core:mem/virtual"
 import "core:strings"
 import win "core:sys/windows"
 import "core:time"
@@ -307,6 +308,23 @@ platform_main :: proc() {
 	}
 	if !game.is_valid do win32_panic(win.L("Could not load " + REAGENCE_ORIG_DLL_NAME))
 
+	// TODO: Use non-thread-safe arenas
+	// Arena that stores things that were created last frame and are still needed only until this frame
+	from_last_frame_arena: virtual.Arena
+	if err := virtual.arena_init_growing(&from_last_frame_arena); err != .None {
+		win32_panic(
+			win.utf8_to_wstring(fmt.tprintf("Could not create from_last_frame_arena: %v", err)),
+		)
+	}
+
+	// Arena that stores things that are created this frame and are still needed only until the next frame
+	to_next_frame_arena: virtual.Arena
+	if err := virtual.arena_init_growing(&to_next_frame_arena); err != .None {
+		win32_panic(
+			win.utf8_to_wstring(fmt.tprintf("Could not create to_next_frame_arena: %v", err)),
+		)
+	}
+
 	raylib.SetTraceLogCallback(
 		proc "c" (log_level: raylib.TraceLogLevel, text: cstring, args: ^c.va_list) {
 			context = common.main_context
@@ -444,6 +462,11 @@ platform_main :: proc() {
 		}
 
 		timings.sleep_end = time.tick_now()
+
+		temp := from_last_frame_arena
+		from_last_frame_arena = to_next_frame_arena
+		to_next_frame_arena = temp
+		virtual.arena_free_all(&to_next_frame_arena)
 
 		frame_end_tick := time.tick_now()
 
