@@ -11,6 +11,7 @@ import "../../common"
 UI_State :: struct {
 	hot:    Maybe(UI_ID),
 	active: Maybe(UI_ID),
+	scale:  f32,
 }
 
 UI_ID :: distinct u64
@@ -53,12 +54,13 @@ clip_rect_intersection :: proc(parent: Maybe(common.Rect), this: common.Rect) ->
 	return rect_intersection(parent_rect, this)
 }
 
-in_rect :: proc(pos: common.Screen_Pos, rect: common.Rect) -> bool {
+in_rect :: proc(scale: f32, pos: common.Screen_Pos, rect: common.Rect) -> bool {
+	scaled_rect := common.scale_rect(scale, rect)
 	result :=
-		pos.x >= rect.top_left.x &&
-		pos.x < rect.top_left.x + rect.size.x &&
-		pos.y >= rect.top_left.y &&
-		pos.y < rect.top_left.y + rect.size.y
+		pos.x >= scaled_rect.top_left.x &&
+		pos.x < scaled_rect.top_left.x + scaled_rect.size.x &&
+		pos.y >= scaled_rect.top_left.y &&
+		pos.y < scaled_rect.top_left.y + scaled_rect.size.y
 	return result
 }
 
@@ -208,9 +210,9 @@ pane :: proc(parent: ^UI, size: common.Pixel_Dimensions, draw_background := true
 	}
 
 	if draw_background {
-		ui.render_api->begin_clip(clip_rect); defer ui.render_api->end_clip()
-		ui.render_api->draw_rect({ui.top_left, ui.size}, gray(220))
-		ui.render_api->draw_rect({ui.top_left + 1, ui.size - 2}, gray(255))
+		ui.render_api->begin_clip(ui.state.scale, clip_rect); defer ui.render_api->end_clip()
+		ui.render_api->draw_rect(ui.state.scale, {ui.top_left, ui.size}, gray(220))
+		ui.render_api->draw_rect(ui.state.scale, {ui.top_left + 1, ui.size - 2}, gray(255))
 	}
 
 	return ui
@@ -236,7 +238,7 @@ button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 	left_mouse_went_down := left_mouse.ended_down && left_mouse.half_transitions > 0
 	left_mouse_went_up := !left_mouse.ended_down && left_mouse.half_transitions > 0
 
-	hovering := in_rect(ui.input.mouse_pos, clip_rect)
+	hovering := in_rect(ui.state.scale, ui.input.mouse_pos, clip_rect)
 
 	if active {
 		if left_mouse_went_up {
@@ -257,13 +259,15 @@ button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 		ui.state.hot = id
 	}
 
-	ui.render_api->begin_clip(clip_rect); defer ui.render_api->end_clip()
-	ui.render_api->draw_rect({top_left, button_size}, gray(active ? 50 : 200))
+	ui.render_api->begin_clip(ui.state.scale, clip_rect); defer ui.render_api->end_clip()
+	ui.render_api->draw_rect(ui.state.scale, {top_left, button_size}, gray(active ? 50 : 200))
 	ui.render_api->draw_rect(
+		ui.state.scale,
 		{top_left + (active ? 2 : 0), button_size - 2},
 		active ? gray(100) : hot ? gray(125) : gray(150),
 	)
 	ui.render_api->draw_text(
+		ui.state.scale,
 		text,
 		top_left + common.Screen_Pos(ui.styling.padding) + (active ? 1 : 0),
 		gray(0),

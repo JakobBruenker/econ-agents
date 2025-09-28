@@ -29,7 +29,7 @@ Input :: struct {
 	},
 }
 
-Pixel_Unit :: distinct i32
+Pixel_Unit :: distinct f32
 
 Screen_Pos :: distinct [2]Pixel_Unit
 Pixel_Dimensions :: distinct [2]Pixel_Unit
@@ -38,6 +38,21 @@ Color :: distinct [4]u8 // RGBA
 Rect :: struct {
 	top_left: Screen_Pos,
 	size:     Pixel_Dimensions,
+}
+
+scale_screen_pos :: proc(scale: f32, pos: Screen_Pos) -> Screen_Pos {
+	return {Pixel_Unit(scale), Pixel_Unit(scale)} * pos
+}
+
+scale_pixel_dimensions :: proc(scale: f32, dim: Pixel_Dimensions) -> Pixel_Dimensions {
+	return {Pixel_Unit(scale), Pixel_Unit(scale)} * dim
+}
+
+scale_rect :: proc(scale: f32, rect: Rect) -> Rect {
+	return Rect {
+		top_left = scale_screen_pos(scale, rect.top_left),
+		size = scale_pixel_dimensions(scale, rect.size),
+	}
 }
 
 Font_Spacing :: enum {
@@ -54,13 +69,14 @@ Render_Api :: struct {
 	_render_data:  rawptr,
 	draw_text:     proc(
 		this: ^Render_Api,
+		scale: f32,
 		text_with_layout: Text_With_Layout,
 		top_left: Screen_Pos,
 		color: Color,
 	),
 	get_text_size: proc(this: ^Render_Api, text_with_layout: Text_With_Layout) -> Pixel_Dimensions,
-	draw_rect:     proc(this: ^Render_Api, rect: Rect, color: Color),
-	begin_clip:    proc(this: ^Render_Api, rect: Rect),
+	draw_rect:     proc(this: ^Render_Api, scale: f32, rect: Rect, color: Color),
+	begin_clip:    proc(this: ^Render_Api, scale: f32, rect: Rect),
 	end_clip:      proc(this: ^Render_Api),
 }
 

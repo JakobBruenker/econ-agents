@@ -23,11 +23,14 @@ render: common.Render : proc(
 
 	game_state := cast(^Game_State)memory.permanent_storage
 	if !memory.is_initialized {
-		_ = game_state
+		game_state^ = Game_State {
+			ui = {scale = 2.0},
+		}
+		memory.is_initialized = true
 	}
 
 	fps_text := fmt.tprintf(
-		"FPS: % 6.2f, ms: % 6.2f (achievable FPS: % 8.2f, ms: % 6.2f)",
+		"FPS: % 6.2f, ms: % 6.2f (FPS: % 8.2f, ms: % 6.2f)",
 		1 / time.duration_seconds(frame_stats.last_frame_duration),
 		time.duration_milliseconds(frame_stats.last_frame_duration),
 		1 / time.duration_seconds(frame_stats.last_work_duration),
@@ -36,17 +39,21 @@ render: common.Render : proc(
 
 	ui := gui.UI {
 		input = input,
-		render_api = api, // TODO make a wrapper that applies scaling
+		render_api = api,
 		styling = {padding = 5, spacing = 8},
 		prev_state = &game_state.ui,
-		state = &{active = game_state.ui.active, hot = nil},
+		state = &{active = game_state.ui.active, hot = nil, scale = game_state.ui.scale},
 	}
 	defer game_state.ui = ui.state^
 
 	{
-		row := gui[{ui, relative({200, 300}), pane({350, 300}), margin(), row()}]
+		// TODO can we actually do this without macro?
+		// I'm thinking something like
+		// row := gui.build(&ui, {relative({50, 80}), pane({350, 250}), margin(), row()})
+		// where each element returns both a proc that you need to pass the ui into, and whatever else you need to pass in idk
+		row := gui[{ui, relative({50, 80}), pane({350, 250}), margin(), row()}]
 		for i in 0 ..< 3 {
-			column := gui.column(&row)
+			column := gui[{row, column()}]
 			for j in 0 ..< 4 {
 				if j * 3 + i != 7 {
 					if clicks := gui[{column, button(fmt.tprintf("Button %v", j * 3 + i + 1))}];
@@ -58,5 +65,5 @@ render: common.Render : proc(
 		}
 	}
 
-	api->draw_text({fps_text, .Monospace}, {5, 5}, {50, 50, 50, 255})
+	api->draw_text(ui.state.scale, {fps_text, .Monospace}, {5, 5}, {50, 50, 50, 255})
 }

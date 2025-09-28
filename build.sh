@@ -22,7 +22,7 @@ for arg in "$@"; do
     elif [ "$arg" = "--meta-debug" ]; then
         META_FLAGS+=" -debug"
         IS_META_DEBUG=true
-    elif [[ "$arg" == --* ]]; then
+    elif [[ "$arg" == * ]]; then
         echo "Unknown argument: $arg"
         exit 1
     fi

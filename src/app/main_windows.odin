@@ -136,8 +136,21 @@ choose_font :: proc(render_data: ^Render_Data, spacing: common.Font_Spacing) -> 
 	}
 }
 
-rect_ints :: proc(rect: common.Rect) -> (x, y, width, height: i32) {
-	return i32(rect.top_left.x), i32(rect.top_left.y), i32(rect.size.x), i32(rect.size.y)
+rect_vecs :: proc(scale: f32, rect: common.Rect) -> (position, size: raylib.Vector2) {
+	scaled_rect := common.scale_rect(scale, rect)
+	position = {f32(scaled_rect.top_left.x), f32(scaled_rect.top_left.y)}
+	size = {f32(scaled_rect.size.x), f32(scaled_rect.size.y)}
+	return
+}
+
+rect_ints :: proc(scale: f32, rect: common.Rect) -> (x, y, width, height: i32) {
+	scaled_rect := common.scale_rect(scale, rect)
+	x, y, width, height =
+		i32(math.floor(f32(scaled_rect.top_left.x))),
+		i32(math.floor(f32(scaled_rect.top_left.y))),
+		i32(math.ceil(f32(scaled_rect.size.x))),
+		i32(math.ceil(f32(scaled_rect.size.y)))
+	return
 }
 
 build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
@@ -145,6 +158,7 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 		_render_data = render_data,
 		draw_text = proc(
 			this: ^common.Render_Api,
+			scale: f32,
 			text_with_layout: common.Text_With_Layout,
 			top_left: common.Screen_Pos,
 			color: common.Color,
@@ -154,9 +168,9 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 			raylib.DrawTextEx(
 				font,
 				strings.clone_to_cstring(text_with_layout.text),
-				{f32(top_left.x), f32(top_left.y)},
-				f32(font.baseSize),
-				2,
+				scale * raylib.Vector2{f32(top_left.x), f32(top_left.y)},
+				scale * f32(font.baseSize),
+				scale * 2,
 				raylib.Color(color),
 			)
 		},
@@ -172,16 +186,19 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 				f32(font.baseSize),
 				2,
 			)
-			return common.Pixel_Dimensions {
-				common.Pixel_Unit(math.round(size.x)),
-				common.Pixel_Unit(math.round(size.y)),
-			}
+			return common.Pixel_Dimensions{common.Pixel_Unit(size.x), common.Pixel_Unit(size.y)}
 		},
-		draw_rect = proc(_: ^common.Render_Api, rect: common.Rect, color: common.Color) {
-			raylib.DrawRectangle(rect_ints(rect), raylib.Color(color))
+		draw_rect = proc(
+			_: ^common.Render_Api,
+			scale: f32,
+			rect: common.Rect,
+			color: common.Color,
+		) {
+			raylib.DrawRectangleV(rect_vecs(scale, rect), raylib.Color(color))
 		},
-		begin_clip = proc(this: ^common.Render_Api, rect: common.Rect) {
-			raylib.BeginScissorMode(rect_ints(rect))
+		begin_clip = proc(this: ^common.Render_Api, scale: f32, rect: common.Rect) {
+			// TODO once we don't use raylib anymore, might want to use the stencil buffer instead, if that allows combining draw calls
+			raylib.BeginScissorMode(rect_ints(scale, rect))
 		},
 		end_clip = proc(this: ^common.Render_Api) {
 			raylib.EndScissorMode()
@@ -304,6 +321,9 @@ platform_main :: proc() {
 	FONTS_DIR :: DATA_DIR + "fonts/"
 	font_mono := raylib.LoadFont(FONTS_DIR + "RobotoMono-Regular.ttf")
 	font_prop := raylib.LoadFont(FONTS_DIR + "Roboto-Regular.ttf")
+	// TODO find better way to get fonts to look good when scaled, maybe https://www.raylib.com/examples/text/loader.html?name=text_font_sdf
+	raylib.SetTextureFilter(font_mono.texture, .BILINEAR)
+	raylib.SetTextureFilter(font_prop.texture, .BILINEAR)
 
 	render_api := build_render_api(&Render_Data{font_mono, font_prop})
 
@@ -390,12 +410,16 @@ platform_main :: proc() {
 				sleep_for := target_duration_per_frame - elapsed_duration - 1 * time.Millisecond // safety margin
 				time.accurate_sleep(sleep_for)
 			}
-			test_duration_for_frame := time.tick_since(frame_start_tick)
-			if test_duration_for_frame > target_duration_per_frame {
-				log.warnf(
-					"Overslept: %.02fms",
-					1000.0 * (test_duration_for_frame - target_duration_per_frame),
-				)
+			when ODIN_DEBUG {
+				test_duration_for_frame := time.tick_since(frame_start_tick)
+				// This usually happens when the windows is not in focus
+				// TODO do we have to do something about this to ensure the physics loop doesn't fall behind? (esp multiplayer)
+				if test_duration_for_frame > target_duration_per_frame {
+					log.warnf(
+						"Overslept: %.02fms",
+						1000.0 * (test_duration_for_frame - target_duration_per_frame),
+					)
+				}
 			}
 			for elapsed_duration < target_duration_per_frame do elapsed_duration = time.tick_since(frame_start_tick)
 		} else {
