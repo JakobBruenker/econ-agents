@@ -22,7 +22,7 @@ macros := map[string]proc(
 ) {
 
 
-	// gui[{ui, relative({200, 300}), pane({350, 300}), margin(), row()}]
+	// gui[{ui, offset({200, 300}), pane({350, 300}), margin(), row()}]
 	"gui" = proc(
 		contents: []byte,
 		start, end: int,

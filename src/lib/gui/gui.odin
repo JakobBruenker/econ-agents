@@ -99,8 +99,7 @@ max_dims :: proc(a, b: common.Pixel_Dimensions) -> common.Pixel_Dimensions {
 	return {max(a.x, b.x), max(a.y, b.y)}
 }
 
-// TODO maybe this should be called offset
-relative :: proc(parent: ^UI, position: common.Screen_Pos, floating := true, key := 0) -> UI {
+offset :: proc(parent: ^UI, position: common.Screen_Pos, floating := true, key := 0) -> UI {
 	id := id_from(parent.id, position, key)
 
 	ui := parent^
@@ -138,7 +137,7 @@ relative :: proc(parent: ^UI, position: common.Screen_Pos, floating := true, key
 }
 
 margin :: proc(parent: ^UI, key := 0) -> UI {
-	return relative(parent, common.Screen_Pos(parent.styling.spacing), floating = false, key = key)
+	return offset(parent, common.Screen_Pos(parent.styling.spacing), floating = false, key = key)
 }
 
 row :: proc(parent: ^UI, key := 0) -> UI {

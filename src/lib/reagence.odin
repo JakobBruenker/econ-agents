@@ -49,9 +49,9 @@ render: common.Render : proc(
 	{
 		// TODO can we actually do this without macro?
 		// I'm thinking something like
-		// row := gui.build(&ui, {relative({50, 80}), pane({350, 250}), margin(), row()})
+		// row := gui.build(&ui, {offset({50, 80}), pane({350, 250}), margin(), row()})
 		// where each element returns both a proc that you need to pass the ui into, and whatever else you need to pass in idk
-		row := gui[{ui, relative({50, 80}), pane({350, 250}), margin(), row()}]
+		row := gui[{ui, offset({50, 80}), pane({350, 250}), margin(), row()}]
 		for i in 0 ..< 3 {
 			column := gui[{row, column()}]
 			for j in 0 ..< 4 {
