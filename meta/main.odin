@@ -158,7 +158,7 @@ macros := map[string]proc(
 
 max_macro_length: int
 @(init)
-init_max_macro_length :: proc() {
+init_max_macro_length :: proc "contextless" () {
 	for name, _ in macros {
 		if len(name) > max_macro_length {
 			max_macro_length = len(name)
@@ -175,7 +175,7 @@ INITIAL_LOWERCASE: Lowercase
 INITIAL_UNDERSCORE: bool
 
 @(init)
-init_bitsets :: proc() {
+init_bitsets :: proc "contextless" () {
 	for name, _ in macros {
 		if len(name) == 0 {
 			continue

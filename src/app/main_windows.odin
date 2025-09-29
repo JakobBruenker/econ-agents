@@ -47,13 +47,12 @@ REAGENCE_COPY_DLL_NAME :: LIB_PATH + "reagence_lib_copy.dll"
 
 @(private = "file")
 win32_load_game_code :: proc(orig_dll_path, copy_dll_path: win.LPCWSTR) -> Win32_Game_Code {
-	copy_dll_name := win.L(REAGENCE_COPY_DLL_NAME)
 	last_write_time := win32_get_file_last_write_time(orig_dll_path)
 	is_valid := false
 	game_code_dll: win.HMODULE
 	render: common.Render
 	if win.CopyFileW(orig_dll_path, copy_dll_path, false) {
-		game_code_dll = win.LoadLibraryW(copy_dll_name)
+		game_code_dll = win.LoadLibraryW(REAGENCE_COPY_DLL_NAME)
 		render = cast(common.Render)win.GetProcAddress(game_code_dll, "render")
 		is_valid = render != nil
 	}
@@ -109,8 +108,10 @@ win32_get_exe_rel_file_path :: proc(
 		buf[i] = state.exe_dir[i]
 	}
 	i: int
-	for i = 0; filename[i] != 0; i += 1 {
-		buf[state.exe_dir_length + i] = filename[i]
+	// TODO there's probably a better way to do this now
+	raw_filename := cast([^]u16)(filename)
+	for i = 0; raw_filename[i] != 0; i += 1 {
+		buf[state.exe_dir_length + i] = raw_filename[i]
 	}
 	total_length := state.exe_dir_length + i
 	assert(total_length < len(buf))
@@ -244,6 +245,7 @@ show_timings :: proc(timings: Timings) -> string {
 	)
 }
 
+// TODO unload previous fonts
 load_fonts :: proc(font_size: common.Pixel_Unit) -> [common.Font_Spacing]raylib.Font {
 	DATA_DIR :: "data/"
 	FONTS_DIR :: DATA_DIR + "fonts/"
@@ -286,26 +288,26 @@ platform_main :: proc() {
 	)
 	memory.permanent_storage = state.game_memory_block
 
-	if memory.permanent_storage == nil do win32_panic(win.L("VirtualAlloc failed"))
+	if memory.permanent_storage == nil do win32_panic("VirtualAlloc failed")
 
 	orig_dll_path_buf: [win.MAX_PATH]u16
 	temp_dll_path_buf: [win.MAX_PATH]u16
 	orig_dll_path := win32_get_exe_rel_file_path(
 		&orig_dll_path_buf,
 		&state,
-		win.L(REAGENCE_ORIG_DLL_NAME),
+		REAGENCE_ORIG_DLL_NAME,
 	)
 	copy_dll_path := win32_get_exe_rel_file_path(
 		&temp_dll_path_buf,
 		&state,
-		win.L(REAGENCE_COPY_DLL_NAME),
+		REAGENCE_COPY_DLL_NAME,
 	)
 	game := win32_load_game_code(orig_dll_path, copy_dll_path)
 	defer {
 		win.FreeLibrary(game.game_code_dll)
 		win.DeleteFileW(copy_dll_path)
 	}
-	if !game.is_valid do win32_panic(win.L("Could not load " + REAGENCE_ORIG_DLL_NAME))
+	if !game.is_valid do win32_panic("Could not load " + REAGENCE_ORIG_DLL_NAME)
 
 	raylib.SetTraceLogCallback(
 		proc "c" (log_level: raylib.TraceLogLevel, text: cstring, args: ^c.va_list) {

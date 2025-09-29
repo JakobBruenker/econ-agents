@@ -1,18 +1,12 @@
 package reagence
 
-import "core:c/libc"
+import "base:runtime"
 import "core:log"
 import win "core:sys/windows"
 
 win32_panic :: proc(message: win.LPCWSTR, location := #caller_location) {
-	if msg, err := win.wstring_to_utf8_alloc(
-		message,
-		int(libc.wcslen(message)),
-		allocator = context.temp_allocator,
-	); err == .None {
-		log.fatal(msg, location = location)
-	}
-	win32_msg_box(message, win.L("Fatal Error"), win.MB_ICONERROR | win.MB_OK)
+	log.fatal(runtime.cstring16_to_string16(message), location = location)
+	win32_msg_box(message, "Fatal Error", win.MB_ICONERROR | win.MB_OK)
 	win.ExitProcess(1)
 }
 

@@ -1,12 +1,14 @@
 package meta
 
+import "base:runtime"
 import "core:fmt"
 import "core:strings"
 import "core:unicode"
 
 OPENERS, CLOSERS: strings.Ascii_Set
 @(init)
-init_openers_closers :: proc() {
+init_openers_closers :: proc "contextless" () {
+	context = runtime.default_context()
 	if openers, ok := strings.ascii_set_make("({[\"'"); ok {
 		OPENERS = openers
 	} else {
