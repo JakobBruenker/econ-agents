@@ -35,6 +35,8 @@ for arg in "$@"; do
     elif [ "$arg" = "--meta-debug" ]; then
         META_FLAGS+=" -debug"
         IS_META_DEBUG=true
+    elif [ "$arg" = "--timings" ]; then
+        BUILD_FLAGS+=" -show-timings"
     elif [[ "$arg" == * ]]; then
         echo "Unknown argument: $arg"
         exit 1
