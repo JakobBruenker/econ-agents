@@ -2,6 +2,7 @@ package reagence_gui
 
 import "base:intrinsics"
 import "core:hash/xxhash"
+import "core:log"
 import "core:mem"
 
 import "../../common"
@@ -226,7 +227,7 @@ button :: proc(ui: ^UI, label: string, key := 0) -> uint {
 	times_pressed: uint = 0
 
 	text := common.Text_With_Layout{label, .Proportional}
-	text_size := ui.render_api->get_text_size(ui.styling.font_size, text)
+	text_size := ui.render_api->get_text_size(ui.state.scale, ui.styling.font_size, text)
 	button_size := text_size + 2 * common.Pixel_Dimensions(ui.styling.padding)
 
 	assert(ui.add != nil)

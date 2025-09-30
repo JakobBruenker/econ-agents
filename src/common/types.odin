@@ -65,8 +65,6 @@ Text_With_Layout :: struct {
 	spacing: Font_Spacing,
 }
 
-// NB: Switching font sizes is slow
-// TODO: If we need to do that a lot, find a better solution (LRU cache?)
 Render_Api :: struct {
 	_render_data:  rawptr,
 	draw_text:     proc(
@@ -79,6 +77,7 @@ Render_Api :: struct {
 	),
 	get_text_size: proc(
 		this: ^Render_Api,
+		scale: f32,
 		font_size: Pixel_Unit,
 		text_with_layout: Text_With_Layout,
 	) -> Pixel_Dimensions,

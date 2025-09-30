@@ -4,6 +4,7 @@ import "base:intrinsics"
 import "base:runtime"
 import "core:c"
 import "core:c/libc"
+import "core:container/lru"
 import "core:fmt"
 import "core:log"
 import "core:math"
@@ -121,21 +122,7 @@ win32_get_exe_rel_file_path :: proc(
 }
 
 Render_Data :: struct {
-	last_font_size: common.Pixel_Unit,
-	fonts:          [common.Font_Spacing]raylib.Font,
-}
-
-// TODO do we need this at all?
-choose_font :: proc(render_data: ^Render_Data, spacing: common.Font_Spacing) -> raylib.Font {
-	switch spacing {
-	case .Monospace:
-		return render_data.fonts[.Monospace]
-	case .Proportional:
-		return render_data.fonts[.Proportional]
-	case:
-		assert(false, "unreachable")
-		return render_data.fonts[.Proportional]
-	}
+	font_caches: [common.Font_Spacing]lru.Cache(common.Pixel_Unit, raylib.Font),
 }
 
 to_base :: proc(a: $T) -> intrinsics.type_base_type(T) {
@@ -159,6 +146,20 @@ rect_ints :: proc(scale: f32, rect: common.Rect) -> (x, y, width, height: i32) {
 	return
 }
 
+get_font :: proc(
+	render_data: ^Render_Data,
+	font_spacing: common.Font_Spacing,
+	size: common.Pixel_Unit,
+) -> raylib.Font {
+	font_cache := &render_data.font_caches[font_spacing]
+	font, ok := lru.get(font_cache, size)
+	if !ok {
+		font = load_font(render_data^, font_spacing, size)
+		lru.set(font_cache, size, font)
+	}
+	return font
+}
+
 FONT_SPACING :: 0.5
 
 build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
@@ -175,11 +176,7 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 			render_data := cast(^Render_Data)(this._render_data)
 			if font_size == 0 do return
 			scaled_font_size := common.Pixel_Unit(scale) * font_size
-			if scaled_font_size != render_data.last_font_size {
-				render_data.fonts = load_fonts(scaled_font_size)
-				render_data.last_font_size = scaled_font_size
-			}
-			font := choose_font(render_data, text_with_layout.spacing)
+			font := get_font(render_data, text_with_layout.spacing, scaled_font_size)
 			raylib.DrawTextEx(
 				font,
 				strings.clone_to_cstring(text_with_layout.text),
@@ -191,18 +188,20 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 		},
 		get_text_size = proc(
 			this: ^common.Render_Api,
+			scale: f32,
 			font_size: common.Pixel_Unit,
 			text_with_layout: common.Text_With_Layout,
 		) -> common.Pixel_Dimensions {
 			render_data := cast(^Render_Data)(this._render_data)
-			font := choose_font(render_data, text_with_layout.spacing)
+			scaled_font_size := common.Pixel_Unit(scale) * font_size
+			font := get_font(render_data, text_with_layout.spacing, scaled_font_size)
 			size := raylib.MeasureTextEx(
 				font,
 				strings.clone_to_cstring(text_with_layout.text),
 				to_base(font_size),
 				FONT_SPACING,
 			)
-			return common.Pixel_Dimensions{common.Pixel_Unit(size.x), common.Pixel_Unit(size.y)}
+			return {common.Pixel_Unit(size.x), common.Pixel_Unit(size.y)}
 		},
 		draw_rect = proc(
 			_: ^common.Render_Api,
@@ -245,13 +244,21 @@ show_timings :: proc(timings: Timings) -> string {
 	)
 }
 
-// TODO unload previous fonts
-load_fonts :: proc(font_size: common.Pixel_Unit) -> [common.Font_Spacing]raylib.Font {
+load_font :: proc(
+	render_data: Render_Data,
+	spacing: common.Font_Spacing,
+	font_size: common.Pixel_Unit,
+) -> raylib.Font {
 	DATA_DIR :: "data/"
 	FONTS_DIR :: DATA_DIR + "fonts/"
-	font_mono := raylib.LoadFontEx(FONTS_DIR + "RobotoMono-Regular.ttf", i32(font_size), nil, 0)
-	font_prop := raylib.LoadFontEx(FONTS_DIR + "Roboto-Regular.ttf", i32(font_size), nil, 0)
-	return {.Monospace = font_mono, .Proportional = font_prop}
+	filepath: cstring
+	switch spacing {
+	case .Monospace:
+		filepath = FONTS_DIR + "RobotoMono-Regular.ttf"
+	case .Proportional:
+		filepath = FONTS_DIR + "Roboto-Regular.ttf"
+	}
+	return raylib.LoadFontEx(filepath, i32(font_size), nil, 0)
 }
 
 platform_main :: proc() {
@@ -342,7 +349,17 @@ platform_main :: proc() {
 	// TODO use
 	// camera := raylib.Camera{{0, 10, 10}, {0, 0, 0}, {0, 1, 0}, 45, .PERSPECTIVE}
 
-	render_api := build_render_api(&Render_Data{})
+	font_allocator := runtime.default_allocator()
+	font_caches: [common.Font_Spacing]lru.Cache(common.Pixel_Unit, raylib.Font)
+	for &font_cache in font_caches {
+		font_cache = {
+			on_remove = proc(key: common.Pixel_Unit, value: raylib.Font, user_data: rawptr) {
+				raylib.UnloadFont(value)
+			},
+		}
+		lru.init(&font_cache, 50, font_allocator, font_allocator)
+	}
+	render_api := build_render_api(&Render_Data{font_caches})
 
 	last_work_duration, last_frame_duration: time.Duration
 
