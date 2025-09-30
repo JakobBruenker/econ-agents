@@ -8,6 +8,11 @@
 	"enable_snippets": true,
 	"profile": "default",
 	"profiles": [
-		{ "name": "default", "checker_path": ["src"]}
+		{
+			"name": "default",
+			"checker_path": [
+				"src"
+			]
+		}
 	]
 }

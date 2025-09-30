@@ -49,10 +49,38 @@ macros := map[string]proc(
 			return id
 		}
 
+		start_of_line := find_start_of_line(contents, start)
+
+		// Check if used in an expression context (backwards or forwards)
+		needs_value := false
+
+		// Check backwards for non-whitespace
+		for i := start - 1; i >= start_of_line; i -= 1 {
+			char := contents[i]
+			if char != ' ' && char != '\t' {
+				needs_value = true
+				break
+			}
+		}
+
+		// Check forwards for non-whitespace until ; or newline
+		if !needs_value {
+			for i := end + 1; i < len(contents); i += 1 {
+				char := contents[i]
+				if char == ';' || char == '\n' || char == '\r' {
+					break
+				}
+				if char != ' ' && char != '\t' {
+					needs_value = true
+					break
+				}
+			}
+		}
+
 		builder: strings.Builder
 		last_name := items[0]
-		for item in items[1:] {
-			name := fmt.tprintf("__gui_macro_%v", get_next_id())
+		for item, idx in items[1:] {
+			is_last := idx == len(items[1:]) - 1
 
 			arg_index := strings.index(item, "(") + 1
 			if arg_index == -1 {
@@ -60,24 +88,36 @@ macros := map[string]proc(
 				return
 			}
 
-			fmt.sbprintf(
-				&builder,
-				"%v := gui.%v&%v, %v; ",
-				name,
-				item[:arg_index],
-				last_name,
-				item[arg_index:],
-			)
-			last_name = name
+			if is_last && !needs_value {
+				// Last item and not used as expression - just call it
+				fmt.sbprintf(
+					&builder,
+					"gui.%v&%v, %v",
+					item[:arg_index],
+					last_name,
+					item[arg_index:],
+				)
+			} else {
+				// Generate assignment
+				name := fmt.tprintf("__gui_macro_%v", get_next_id())
+				fmt.sbprintf(
+					&builder,
+					"%v := gui.%v&%v, %v; ",
+					name,
+					item[:arg_index],
+					last_name,
+					item[arg_index:],
+				)
+				last_name = name
+			}
 		}
 
-		start_of_line := find_start_of_line(contents, start)
 		new_contents = bytes.concatenate(
 			{
 				contents[:start_of_line],
 				transmute([]byte)strings.to_string(builder),
 				contents[start_of_line:start],
-				transmute([]byte)last_name,
+				transmute([]byte)(needs_value ? last_name : ""),
 				contents[end + 1:],
 			},
 		)
@@ -272,6 +312,15 @@ go :: proc(source_dir, output_dir: string) -> (string, bool) {
 			}
 			if filepath.ext(info.name) == ".odin" {
 				for current_index := 0; current_index < len(contents); current_index += 1 {
+					if current_index < len(contents) - 1 &&
+					   contents[current_index] == '/' &&
+					   contents[current_index + 1] == '/' {
+						// Skip comments
+						for current_index < len(contents) && contents[current_index] != '\n' {
+							current_index += 1
+						}
+						continue
+					}
 					char := rune(contents[current_index])
 					if char in INITIAL_UPPERCASE || char in INITIAL_LOWERCASE || char == '_' {
 						candidate := string(

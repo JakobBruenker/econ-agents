@@ -354,6 +354,7 @@ platform_main :: proc() {
 		// TODO Do we want a custom proc that doesn't deallocate agressively?
 		// that would be something that calls arena_temp_ignore internally
 		// But I'm not sure if runtime's arena support resetting blocks without freeing them even in principle
+		// Note that some other arenas in the stdlib have arena_reset
 		defer runtime.arena_temp_end(arena)
 		context.temp_allocator = arena.arena.backing_allocator
 		context.allocator = context.temp_allocator
@@ -377,6 +378,7 @@ platform_main :: proc() {
 			},
 		}
 		// TODO it's still possible to miss clicks if the framerate is too low
+		// TODO quick touchpad clicks are registered as one long click
 		for &button, i in input.mouse_buttons {
 			ended_down := raylib.IsMouseButtonDown(raylib.MouseButton(i))
 			pressed := raylib.IsMouseButtonPressed(raylib.MouseButton(i))

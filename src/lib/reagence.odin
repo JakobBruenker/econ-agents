@@ -51,18 +51,24 @@ render: common.Render : proc(
 		// I'm thinking something like
 		// row := gui.build(&ui, {offset({50, 80}), pane({350, 250}), margin(), row()})
 		// where each element returns both a proc that you need to pass the ui into, and whatever else you need to pass in idk
-		row := gui[{ui, offset({50, 80}), pane({350, 250}), margin(), row()}]
-		for i in 0 ..< 3 {
+		row := gui[{ui, offset({50, 80}), pane({350, 250}), row()}]
+		num_columns := 4
+		for i in 0 ..< num_columns {
+			gui[{row, spacer()}]
 			column := gui[{row, column()}]
 			for j in 0 ..< 4 {
-				if j * 3 + i != 7 {
-					if clicks := gui[{column, button(fmt.tprintf("Button g%v", j * 3 + i + 1))}];
+				index := j * num_columns + i
+				if index != 7 {
+					gui[{column, spacer()}]
+					if clicks := gui[{column, button(fmt.tprintf("Button g%v", index + 1))}];
 					   clicks > 0 {
-						log.infof("Button %v pressed %v times", j * 3 + i + 1, clicks)
+						log.infof("Button %v pressed %v times", index + 1, clicks)
 					}
 				}
 			}
+			gui[{column, spacer()}]
 		}
+		gui[{row, spacer()}]
 	}
 
 	api->draw_text(

@@ -136,10 +136,6 @@ offset :: proc(parent: ^UI, position: common.Screen_Pos, floating := true, key :
 	return ui
 }
 
-margin :: proc(parent: ^UI, key := 0) -> UI {
-	return offset(parent, common.Screen_Pos(parent.styling.spacing), floating = false, key = key)
-}
-
 row :: proc(parent: ^UI, key := 0) -> UI {
 	id := id_from(parent.id, key)
 
@@ -147,12 +143,12 @@ row :: proc(parent: ^UI, key := 0) -> UI {
 	ui.id = id
 	ui.parent = parent
 	ui.size = 0
-	ui.top_left = ui->add(ui.size)
+	ui.top_left = parent->add(ui.size)
 	ui.next_elem_pos = ui.top_left
 	ui.clip_rect = parent.clip_rect
 	ui.increase_size_to = proc(ui: ^UI, size: common.Pixel_Dimensions) {
 		ui.size = max_dims(ui.size, size)
-		ui.next_elem_pos.x = ui.top_left.x + ui.size.x + ui.styling.spacing.x
+		ui.next_elem_pos.x = ui.top_left.x + ui.size.x
 		if parent, ok := ui.parent.?; ok && parent.increase_size_to != nil {
 			parent->increase_size_to(
 				common.Pixel_Dimensions(ui.top_left - parent.top_left) + ui.size,
@@ -161,7 +157,7 @@ row :: proc(parent: ^UI, key := 0) -> UI {
 	}
 	ui.add = proc(ui: ^UI, size: common.Pixel_Dimensions) -> common.Screen_Pos {
 		next_pos := ui.next_elem_pos
-		ui->increase_size_to(common.Pixel_Dimensions(ui.next_elem_pos - ui.top_left) + size)
+		ui->increase_size_to({ui.next_elem_pos.x - ui.top_left.x + size.x, size.y})
 		return next_pos
 	}
 	return ui
@@ -174,12 +170,12 @@ column :: proc(parent: ^UI, key := 0) -> UI {
 	ui.id = id
 	ui.parent = parent
 	ui.size = 0
-	ui.top_left = ui->add(ui.size)
+	ui.top_left = parent->add(ui.size)
 	ui.next_elem_pos = ui.top_left
 	ui.clip_rect = parent.clip_rect
 	ui.increase_size_to = proc(ui: ^UI, size: common.Pixel_Dimensions) {
 		ui.size = max_dims(ui.size, size)
-		ui.next_elem_pos.y = ui.top_left.y + ui.size.y + ui.styling.spacing.y
+		ui.next_elem_pos.y = ui.top_left.y + ui.size.y
 		if parent, ok := ui.parent.?; ok && parent.increase_size_to != nil {
 			parent->increase_size_to(
 				common.Pixel_Dimensions(ui.top_left - parent.top_left) + ui.size,
@@ -188,7 +184,7 @@ column :: proc(parent: ^UI, key := 0) -> UI {
 	}
 	ui.add = proc(ui: ^UI, size: common.Pixel_Dimensions) -> common.Screen_Pos {
 		next_pos := ui.next_elem_pos
-		ui->increase_size_to(common.Pixel_Dimensions(ui.next_elem_pos - ui.top_left) + size)
+		ui->increase_size_to({size.x, ui.next_elem_pos.y - ui.top_left.y + size.y})
 		return next_pos
 	}
 	return ui
@@ -201,7 +197,7 @@ pane :: proc(parent: ^UI, size: common.Pixel_Dimensions, draw_background := true
 	ui.id = id
 	ui.parent = parent
 	ui.size = size
-	ui.top_left = ui->add(size)
+	ui.top_left = parent->add(size)
 	ui.next_elem_pos = ui.top_left
 	ui.increase_size_to = nil
 	clip_rect := clip_rect_intersection(parent.clip_rect, {ui.top_left, ui.size})
@@ -217,6 +213,10 @@ pane :: proc(parent: ^UI, size: common.Pixel_Dimensions, draw_background := true
 	}
 
 	return ui
+}
+
+spacer :: proc(ui: ^UI, spacing: Maybe(common.Pixel_Dimensions) = nil) {
+	ui->add(spacing.? or_else common.Pixel_Dimensions(ui.styling.spacing))
 }
 
 // Returns how often this button was pressed during the previous frame
