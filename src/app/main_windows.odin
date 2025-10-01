@@ -211,6 +211,34 @@ build_render_api :: proc(render_data: ^Render_Data) -> common.Render_Api {
 		) {
 			raylib.DrawRectangleV(rect_vecs(scale, rect), raylib.Color(color))
 		},
+		draw_circle = proc(
+			this: ^common.Render_Api,
+			scale: f32,
+			center: common.Screen_Pos,
+			radius: common.Pixel_Unit,
+			color: common.Color,
+		) {
+			raylib.DrawCircleV(
+				scale * raylib.Vector2{to_base(center.x), to_base(center.y)},
+				scale * to_base(radius),
+				raylib.Color(color),
+			)
+		},
+		draw_line = proc(
+			this: ^common.Render_Api,
+			scale: f32,
+			start: common.Screen_Pos,
+			end: common.Screen_Pos,
+			thickness: common.Pixel_Unit,
+			color: common.Color,
+		) {
+			raylib.DrawLineEx(
+				scale * raylib.Vector2{to_base(start.x), to_base(start.y)},
+				scale * raylib.Vector2{to_base(end.x), to_base(end.y)},
+				scale * to_base(thickness),
+				raylib.Color(color),
+			)
+		},
 		begin_clip = proc(this: ^common.Render_Api, scale: f32, rect: common.Rect) {
 			// TODO once we don't use raylib anymore, might want to use the stencil buffer instead, if that allows combining draw calls
 			raylib.BeginScissorMode(rect_ints(scale, rect))
@@ -341,6 +369,7 @@ platform_main :: proc() {
 		},
 	)
 
+	// TODO MSAA does not use gamma correction correctly, leading to dark outlines
 	raylib.SetConfigFlags({.MSAA_4X_HINT})
 	window_width: i32 = 1280
 	window_height: i32 = 720

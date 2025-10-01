@@ -2,7 +2,6 @@ package reagence_gui
 
 import "base:intrinsics"
 import "core:hash/xxhash"
-import "core:log"
 import "core:mem"
 
 import "../../common"

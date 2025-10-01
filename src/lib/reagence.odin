@@ -2,6 +2,7 @@ package reagence_lib
 
 import "core:fmt"
 import "core:log"
+import "core:math"
 import "core:time"
 
 import "../common"
@@ -69,6 +70,14 @@ render: common.Render : proc(
 			gui[{column, spacer()}]
 		}
 		gui[{row, spacer()}]
+		api->draw_circle(ui.state.scale, {200, 200}, 50, {255, 0, 0, 255})
+		@(static) angle: f32 = 0
+		angle += 0.02
+		end_pos := common.Screen_Pos {
+			200 + common.Pixel_Unit(50 * math.cos(angle)),
+			200 + common.Pixel_Unit(50 * math.sin(angle)),
+		}
+		api->draw_line(ui.state.scale, {200, 200}, end_pos, 5, {0, 0, 255, 255})
 	}
 
 	api->draw_text(

@@ -82,6 +82,21 @@ Render_Api :: struct {
 		text_with_layout: Text_With_Layout,
 	) -> Pixel_Dimensions,
 	draw_rect:     proc(this: ^Render_Api, scale: f32, rect: Rect, color: Color),
+	draw_circle:   proc(
+		this: ^Render_Api,
+		scale: f32,
+		center: Screen_Pos,
+		radius: Pixel_Unit,
+		color: Color,
+	),
+	draw_line:     proc(
+		this: ^Render_Api,
+		scale: f32,
+		start: Screen_Pos,
+		end: Screen_Pos,
+		thickness: Pixel_Unit,
+		color: Color,
+	),
 	begin_clip:    proc(this: ^Render_Api, scale: f32, rect: Rect),
 	end_clip:      proc(this: ^Render_Api),
 }
