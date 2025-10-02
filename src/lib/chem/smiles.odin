@@ -1,4 +1,4 @@
-package reagence_lib
+package reagence_chem
 
 import "core:fmt"
 import "core:unicode/utf8"
@@ -153,6 +153,7 @@ parse_bracket_atom :: proc(
 }
 
 // NB: The passed in allocator is used for the returned slices; context.temp_allocator is used for internal arrays/maps
+// Does not support isotopes or chirality, and aromaticity does not fully follow spec (I haven't read the spec)
 parse_smiles :: proc(
 	input: string,
 	allocator := context.allocator,
@@ -164,7 +165,6 @@ parse_smiles :: proc(
 	runes := utf8.string_to_runes(input)
 	defer delete(runes)
 
-	// Dynamic arrays for building the Morgan table
 	from_arr := make([dynamic]int)
 	element_arr := make([dynamic]Element)
 	hydrogens_arr := make([dynamic]int)

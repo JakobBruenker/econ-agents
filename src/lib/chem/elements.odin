@@ -1,4 +1,4 @@
-package reagence_lib
+package reagence_chem
 
 Element :: enum u8 {
 	H = 1,

@@ -1,14 +1,16 @@
-package reagence_lib
+package reagence_chem
 
+// INVARIANTS:
+// - len(from) == len(element) == len(hydrogens)
 Noncanonical_Morgan_Table :: struct {
 	// - Indexed by: Atom
-	// - Is index into: numbering of source atoms
+	// - Is index into: Atoms
 	from:         []int,
 	// - Indexed by: Cycle
-	// - Is index into: numbering of source atoms
-	// - INVARIANT: sorted lexicographically // TODO should this only true for the canonical version?
 	ring_closure: []struct {
+		// - Is index into: Atoms
 		from: int,
+		// - Is index into: Atoms
 		to:   int,
 	},
 	// - Indexed by: Atom
@@ -16,4 +18,57 @@ Noncanonical_Morgan_Table :: struct {
 	// - Indexed by: Atom
 	hydrogens:    []int,
 	total_charge: int,
+}
+
+// INVARIANTS:
+// - Produced via canonicalize_morgan_table()
+// - In particular, ring closures are sorted lexicographically
+Morgan_Table :: distinct Noncanonical_Morgan_Table
+
+neighbors :: proc(
+	table: Noncanonical_Morgan_Table,
+	atom: int,
+	allocator := context.allocator,
+) -> []int {
+	result := make([dynamic]int)
+
+	// Add child atoms (atoms that have this atom as parent)
+	for other_atom, i in table.from {
+		if other_atom == atom do append(&result, i)
+	}
+
+	// Add parent atom if exists
+	parent := table.from[atom]
+	if parent >= 0 do append(&result, parent)
+
+	// Add ring closure neighbors
+	for closure in table.ring_closure {
+		if closure.from == atom do append(&result, closure.to)
+		if closure.to == atom do append(&result, closure.from)
+	}
+
+	shrink(&result)
+	return result[:]
+}
+
+degree :: proc(table: Noncanonical_Morgan_Table, atom: int) -> int {
+	result: int
+	for other_atom in table.from {
+		if other_atom == atom do result += 1
+	}
+	if table.from[atom] >= 0 do result += 1
+	for closure in table.ring_closure {
+		if closure.from == atom do result += 1
+		if closure.to == atom do result += 1
+	}
+	return result
+}
+
+edge_count :: proc(table: Noncanonical_Morgan_Table) -> int {
+	result: int
+	for _, parent in table.from {
+		if parent >= 0 do result += 1
+	}
+	result += len(table.ring_closure)
+	return result
 }

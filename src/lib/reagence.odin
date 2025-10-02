@@ -88,3 +88,12 @@ render: common.Render : proc(
 		{50, 50, 50, 255},
 	)
 }
+
+
+// XXX
+import "chem"
+
+main :: proc() {
+	fmt.println(chem.parse_smiles("C1=CC=CC=C1"))
+	fmt.println(chem.parse_smiles("c1ccccc1"))
+}
