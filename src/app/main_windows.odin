@@ -400,6 +400,8 @@ platform_main :: proc() {
 		// that would be something that calls arena_temp_ignore internally
 		// But I'm not sure if runtime's arena support resetting blocks without freeing them even in principle
 		// Note that some other arenas in the stdlib have arena_reset
+		// TODO we could consider using a scratch allocator as temp_allocator and the default temp_allocator as allocator
+		// This would mean that the arena doesn't have to grow as much to keep very local things in memory
 		defer runtime.arena_temp_end(arena)
 		context.temp_allocator = arena.arena.backing_allocator
 		context.allocator = context.temp_allocator

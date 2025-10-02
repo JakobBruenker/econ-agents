@@ -15,6 +15,7 @@ Noncanonical_Morgan_Table :: struct {
 	},
 	// - Indexed by: Atom
 	element:      []Element,
+	// Implicit hydrogen count
 	// - Indexed by: Atom
 	hydrogens:    []int,
 	total_charge: int,
@@ -25,6 +26,7 @@ Noncanonical_Morgan_Table :: struct {
 // - In particular, ring closures are sorted lexicographically
 Morgan_Table :: distinct Noncanonical_Morgan_Table
 
+// PERF: When caching, we can have one loop for all atoms and a bunch of bins
 neighbors :: proc(
 	table: Noncanonical_Morgan_Table,
 	atom: int,
@@ -50,6 +52,7 @@ neighbors :: proc(
 	return result[:]
 }
 
+// PERF: When caching, we can have one loop for all atoms and a bunch of bins
 degree :: proc(table: Noncanonical_Morgan_Table, atom: int) -> int {
 	result: int
 	for other_atom in table.from {

@@ -168,7 +168,7 @@ parse_smiles :: proc(
 
 	from_arr := make([dynamic]Maybe(int), allocator = context.temp_allocator)
 	element_arr := make([dynamic]Element, allocator = context.temp_allocator)
-	hydrogens_arr := make([dynamic]int, allocator = context.temp_allocator) // Implicit or explicit H count
+	hydrogens_arr := make([dynamic]int, allocator = context.temp_allocator) // Implicit H count
 	ring_closure_arr := make([dynamic]struct {
 			from: int,
 			to:   int,
