@@ -153,8 +153,8 @@ parse_bracket_atom :: proc(
 }
 
 // NB: The passed in allocator is used for the returned slices; context.temp_allocator is used for internal arrays/maps
-// The aromatic bonds don't quite follow spec which means e.g. C60 has hydrogens if you use the usual SMILES string
-// TODO: Benzene also doesn't work but really should
+// TODO C60 doesn't work:
+// c12c3c4c5c2c2c6c7c1c1c8c3c3c9c4c4c%10c5c5c2c2c6c6c%11c7c1c1c7c8c3c3c8c9c4c4c9c%10c5c5c2c2c6c6c%11c1c1c7c3c3c8c4c4c9c5c2c2c6c1c3c42
 parse_smiles :: proc(
 	input: string,
 	allocator := context.allocator,
@@ -242,8 +242,15 @@ parse_smiles :: proc(
 
 			// Add bond to parent (if any)
 			if parent_atom >= 0 {
-				bond_order_arr[parent_atom] += next_bond_order
-				bond_order_arr[current_atom] += next_bond_order
+				bond_value := next_bond_order
+				// If both atoms are aromatic and no explicit bond order, use 1.5
+				if next_bond_order == 1.0 &&
+				   is_aromatic_arr[current_atom] &&
+				   is_aromatic_arr[parent_atom] {
+					bond_value = 1.5
+				}
+				bond_order_arr[parent_atom] += bond_value
+				bond_order_arr[current_atom] += bond_value
 			}
 
 			parent_atom = current_atom
@@ -280,8 +287,15 @@ parse_smiles :: proc(
 
 			if ring_atom, exists := open_rings[ring_idx]; exists {
 				// Close the ring - add bond between ring_atom and current_atom
-				bond_order_arr[ring_atom] += next_bond_order
-				bond_order_arr[current_atom] += next_bond_order
+				bond_value := next_bond_order
+				// If both atoms are aromatic and no explicit bond order, use 1.5
+				if next_bond_order == 1.0 &&
+				   is_aromatic_arr[current_atom] &&
+				   is_aromatic_arr[ring_atom] {
+					bond_value = 1.5
+				}
+				bond_order_arr[ring_atom] += bond_value
+				bond_order_arr[current_atom] += bond_value
 
 				// Add ring closure (smaller index first for lexicographic sorting)
 				if ring_atom < current_atom {
@@ -322,8 +336,15 @@ parse_smiles :: proc(
 
 			// Add bond to parent (if any)
 			if parent_atom >= 0 {
-				bond_order_arr[parent_atom] += next_bond_order
-				bond_order_arr[current_atom] += next_bond_order
+				bond_value := next_bond_order
+				// If both atoms are aromatic and no explicit bond order, use 1.5
+				if next_bond_order == 1.0 &&
+				   is_aromatic_arr[current_atom] &&
+				   is_aromatic_arr[parent_atom] {
+					bond_value = 1.5
+				}
+				bond_order_arr[parent_atom] += bond_value
+				bond_order_arr[current_atom] += bond_value
 			}
 
 			parent_atom = current_atom
