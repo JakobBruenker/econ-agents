@@ -1,6 +1,7 @@
 package reagence_chem
 
 import "core:fmt"
+import "core:slice"
 import "core:unicode/utf8"
 
 Smiles_Error :: distinct string
@@ -165,24 +166,13 @@ parse_smiles :: proc(
 	runes := utf8.string_to_runes(input)
 	defer delete(runes)
 
-	from_arr := make([dynamic]Maybe(int))
-	element_arr := make([dynamic]Element)
-	hydrogens_arr := make([dynamic]int)
+	from_arr := make([dynamic]Maybe(int), allocator = context.temp_allocator)
+	element_arr := make([dynamic]Element, allocator = context.temp_allocator)
+	hydrogens_arr := make([dynamic]int, allocator = context.temp_allocator) // Implicit or explicit H count
 	ring_closure_arr := make([dynamic]struct {
 			from: int,
 			to:   int,
-		})
-	data := anon_struct[{&from_arr, &element_arr, &hydrogens_arr, &ring_closure_arr, &result}]
-	Data :: type_of(data)
-	// TODO possibly a cleaner albeit ever so slightly less efficient way to handle this would be to put those arrays
-	// in the temp allocator, and then copy them before returning with the regular allocator
-	// Then we don't have to worry about cleaning up on every error return
-	cleanup :: proc(data: Data) {
-		delete(data.from_arr^)
-		delete(data.element_arr^)
-		delete(data.hydrogens_arr^)
-		delete(data.ring_closure_arr^)
-	}
+		}, allocator = context.temp_allocator)
 
 	// Track bond orders and aromatic flags for computing implicit hydrogens
 	bond_order_arr := make([dynamic]f32, allocator = context.temp_allocator)
@@ -214,7 +204,6 @@ parse_smiles :: proc(
 		case ')':
 			// Pop from branch stack
 			if len(branch_stack) == 0 {
-				cleanup(data)
 				err = Smiles_Error("Unmatched closing parenthesis")
 				return
 			}
@@ -226,7 +215,6 @@ parse_smiles :: proc(
 			// Parse bracket atom
 			elem, h_count, charge, new_i, is_bracket := parse_bracket_atom(runes, i)
 			if !is_bracket {
-				cleanup(data)
 				err = Smiles_Error("Failed to parse bracket atom")
 				return
 			}
@@ -281,7 +269,6 @@ parse_smiles :: proc(
 			// Parse ring closure
 			ring_idx, new_i, is_ring := parse_ring_index(runes, i)
 			if !is_ring {
-				cleanup(data)
 				err = Smiles_Error("Failed to parse ring index")
 				return
 			}
@@ -325,7 +312,6 @@ parse_smiles :: proc(
 			// Try to parse an element
 			elem, is_aromatic, new_i, is_element := parse_element(runes, i)
 			if !is_element {
-				cleanup(data)
 				err = Smiles_Error(fmt.tprintf("Invalid character in SMILES: %v", c))
 				return
 			}
@@ -359,14 +345,12 @@ parse_smiles :: proc(
 
 	// Check for unclosed rings
 	if len(open_rings) > 0 {
-		cleanup(data)
 		err = Smiles_Error("Unclosed ring indices")
 		return
 	}
 
 	// Check for unclosed branches
 	if len(branch_stack) > 0 {
-		cleanup(data)
 		err = Smiles_Error("Unmatched opening parenthesis")
 		return
 	}
@@ -381,7 +365,6 @@ parse_smiles :: proc(
 			total_bonds := bond_order_sum + f32(hydrogens_arr[atom])
 			_, ok := next_valid_valence(elem, total_bonds)
 			if !ok {
-				cleanup(data)
 				err = Smiles_Error(
 					fmt.tprintf(
 						"Atom %d (%v) with explicit H=%d exceeds maximum valence (total bonds: %.1f)",
@@ -400,7 +383,6 @@ parse_smiles :: proc(
 		valence, ok := next_valid_valence(elem, bond_order_sum)
 		if !ok {
 			// Bond order exceeds all valid valences - error
-			cleanup(data)
 			err = Smiles_Error(
 				fmt.tprintf(
 					"Atom %d (%v) exceeds maximum valence (bond order sum: %.1f)",
@@ -418,15 +400,11 @@ parse_smiles :: proc(
 	}
 
 	// Technically shrink is required for correctness, so the slice refers to all of the memory of the dynamic array
-	shrink(&from_arr)
-	shrink(&ring_closure_arr)
-	shrink(&element_arr)
-	shrink(&hydrogens_arr)
 	result = Noncanonical_Morgan_Table {
-		from         = from_arr[:],
-		ring_closure = ring_closure_arr[:],
-		element      = element_arr[:],
-		hydrogens    = hydrogens_arr[:],
+		from         = slice.clone(from_arr[:]),
+		ring_closure = slice.clone(ring_closure_arr[:]),
+		element      = slice.clone(element_arr[:]),
+		hydrogens    = slice.clone(hydrogens_arr[:]),
 		total_charge = total_charge,
 	}
 	return
