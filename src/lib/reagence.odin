@@ -61,7 +61,7 @@ render: common.Render : proc(
 				index := j * num_columns + i
 				if index != 7 {
 					gui[{column, spacer()}]
-					if clicks := gui[{column, button(fmt.tprintf("Button g%v", index + 1))}];
+					if clicks := gui[{column, button(fmt.tprintf("Button %v", index + 1))}];
 					   clicks > 0 {
 						log.infof("Button %v pressed %v times", index + 1, clicks)
 					}

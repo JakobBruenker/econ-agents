@@ -9,12 +9,12 @@ OPENERS, CLOSERS: strings.Ascii_Set
 @(init)
 init_openers_closers :: proc "contextless" () {
 	context = runtime.default_context()
-	if openers, ok := strings.ascii_set_make("({[\"'"); ok {
+	if openers, ok := strings.ascii_set_make("({[\""); ok {
 		OPENERS = openers
 	} else {
 		panic("Failed to make openers ascii set")
 	}
-	if closers, ok := strings.ascii_set_make(")}]\"'"); ok {
+	if closers, ok := strings.ascii_set_make(")}]\""); ok {
 		CLOSERS = closers
 	} else {
 		panic("Failed to make closers ascii set")
@@ -31,8 +31,6 @@ matching_closer :: proc(opener: byte) -> byte {
 		return ']'
 	case '"':
 		return '"'
-	case '\'':
-		return '\''
 	case:
 		panic(fmt.tprintf("No matching closer for %v", opener))
 	}
@@ -51,6 +49,13 @@ find_outside_brackets :: proc(chars: []byte, char_to_find: byte) -> Maybe(int) {
 		for len(bracket_stack) > 0 {
 			current_index += 1
 			if current_index >= len(chars) do return nil
+			// Skip openers/closers that are char literals
+			if chars[current_index - 1] == '\'' &&
+			   current_index + 1 < len(chars) &&
+			   chars[current_index + 1] == '\'' {
+				current_index += 1
+				continue
+			}
 			char := chars[current_index]
 			if strings.ascii_set_contains(CLOSERS, char) {
 				// We need to check for cases where opener and closer are the same character (e.g. ")

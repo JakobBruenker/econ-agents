@@ -16,7 +16,9 @@ fi
 
 COMMON_FLAGS="-define:REAGENCE_VERSION=$VERSION" # used for building and checking
 BUILD_FLAGS="-define:RAYLIB_SHARED=true"
+BUILD_FLAGS_LIB="-build-mode:dll"
 RUN_PROGRAM=false
+RUN_LIB=false
 HOT_RELOAD=false # don't build platform layer
 META_FLAGS=""
 IS_META_DEBUG=false
@@ -30,6 +32,9 @@ for arg in "$@"; do
         COMMON_FLAGS+=" -debug"
     elif [ "$arg" = "--run" ]; then
         RUN_PROGRAM=true
+    elif [ "$arg" = "--run-lib" ]; then
+        RUN_LIB=true
+        BUILD_FLAGS_LIB=""
     elif [ "$arg" = "--hot-reload" ]; then
         HOT_RELOAD=true
     elif [ "$arg" = "--meta-debug" ]; then
@@ -42,6 +47,11 @@ for arg in "$@"; do
         exit 1
     fi
 done
+
+if [ "$RUN_PROGRAM" = true ] && [ "$RUN_LIB" = true ]; then
+    echo "Error: Cannot run both program and library"
+    exit 1
+fi
 
 BUILD_DIR_BASE="build"
 OUT_NAME="out"
@@ -60,6 +70,9 @@ META_DIR="meta"
 META_BUILD_DIR="$BUILD_DIR_BASE/$META_DIR"
 EXE="reagence.exe"
 DLL="reagence_lib.dll"
+if [ "$RUN_LIB" = true ]; then
+    DLL="reagence_lib.exe"
+fi
 META_EXE="meta.exe"
 
 mkdir -p "$BUILD_DIR_LIB"
@@ -111,7 +124,7 @@ if [ "$HOT_RELOAD" = false ]; then
     odin build $GENERATED_APP_DIR -out:"$BUILD_DIR_BIN/$EXE" -subsystem:$SUBSYSTEM $COMMON_FLAGS $BUILD_FLAGS 2> >(fix_paths)
 fi
 rm -rf "$BUILD_DIR_LIB"/*.pdb # without this, the linker can't overwrite the PDB file when hot reloading
-odin build $GENERATED_LIB_DIR -out:"$BUILD_DIR_LIB/$DLL" -build-mode:dll $COMMON_FLAGS $BUILD_FLAGS 2> >(fix_paths)
+odin build $GENERATED_LIB_DIR -out:"$BUILD_DIR_LIB/$DLL" $BUILD_FLAGS_LIB $COMMON_FLAGS $BUILD_FLAGS 2> >(fix_paths)
 
 # run checks in background
 if [ "$HOT_RELOAD" = false ]; then
@@ -122,4 +135,6 @@ check_with_warnings $GENERATED_LIB_DIR -no-entry-point
 # run program if --run flag was provided
 if [ "$RUN_PROGRAM" = true ]; then
     PATH=lib "$BUILD_DIR_BIN/$EXE"
+elif [ "$RUN_LIB" = true ]; then
+    PATH=lib "$BUILD_DIR_LIB/$DLL"
 fi

@@ -365,7 +365,9 @@ platform_main :: proc() {
 			if str_length < 0 do return
 			buf := make([]u8, str_length + 1, allocator = context.temp_allocator)
 			libc.vsnprintf(raw_data(buf), uint(str_length + 1), text, args)
-			if level, ok := log_level_map[log_level].?; ok do log.log(level, string(buf))
+			_ = log_level_map
+			// TODO re-enable
+			// if level, ok := log_level_map[log_level].?; ok do log.log(level, string(buf))
 		},
 	)
 
@@ -374,9 +376,6 @@ platform_main :: proc() {
 	window_width: i32 = 1280
 	window_height: i32 = 720
 	raylib.InitWindow(window_width, window_height, "Reagence")
-
-	// TODO use
-	// camera := raylib.Camera{{0, 10, 10}, {0, 0, 0}, {0, 1, 0}, 45, .PERSPECTIVE}
 
 	font_allocator := runtime.default_allocator()
 	font_caches: [common.Font_Spacing]lru.Cache(common.Pixel_Unit, raylib.Font)
