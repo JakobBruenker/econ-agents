@@ -421,9 +421,3 @@ parse_smiles :: proc(
 	}
 	return
 }
-
-import "core:os"
-
-main :: proc() {
-	fmt.println(parse_smiles(os.args[1]))
-}
