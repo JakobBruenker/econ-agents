@@ -153,8 +153,6 @@ parse_bracket_atom :: proc(
 }
 
 // NB: The passed in allocator is used for the returned slices; context.temp_allocator is used for internal arrays/maps
-// TODO C60 doesn't work:
-// c12c3c4c5c2c2c6c7c1c1c8c3c3c9c4c4c%10c5c5c2c2c6c6c%11c7c1c1c7c8c3c3c8c9c4c4c9c%10c5c5c2c2c6c6c%11c1c1c7c3c3c8c4c4c9c5c2c2c6c1c3c42
 parse_smiles :: proc(
 	input: string,
 	allocator := context.allocator,

@@ -47,10 +47,11 @@ element_valences :: proc(elem: Element) -> []int {
 
 // Find the smallest valid valence that is >= bond_order_sum
 // Returns the valence value and whether one was found
+// Note: Allows bond_order_sum up to 0.5 over the max valence to handle aromatic systems like C60
 next_valid_valence :: proc(elem: Element, bond_order_sum: f32) -> (valence: int, ok: bool) {
 	valences := element_valences(elem)
 	for v in valences {
-		if f32(v) >= bond_order_sum {
+		if f32(v) + 0.5 >= bond_order_sum {
 			return v, true
 		}
 	}
