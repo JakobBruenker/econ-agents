@@ -5,7 +5,7 @@ package reagence_chem
 Noncanonical_Morgan_Table :: struct {
 	// - Indexed by: Atom
 	// - Is index into: Atoms
-	from:         []int,
+	from:         []Maybe(int),
 	// - Indexed by: Cycle
 	ring_closure: []struct {
 		// - Is index into: Atoms
@@ -38,8 +38,7 @@ neighbors :: proc(
 	}
 
 	// Add parent atom if exists
-	parent := table.from[atom]
-	if parent >= 0 do append(&result, parent)
+	if parent, ok := table.from[atom].?; ok do append(&result, parent)
 
 	// Add ring closure neighbors
 	for closure in table.ring_closure {
@@ -56,7 +55,7 @@ degree :: proc(table: Noncanonical_Morgan_Table, atom: int) -> int {
 	for other_atom in table.from {
 		if other_atom == atom do result += 1
 	}
-	if table.from[atom] >= 0 do result += 1
+	if _, ok := table.from[atom].?; ok do result += 1
 	for closure in table.ring_closure {
 		if closure.from == atom do result += 1
 		if closure.to == atom do result += 1

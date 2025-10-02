@@ -132,7 +132,7 @@ parse_bracket_atom :: proc(
 
 	// Parse optional charge (e.g., +, -, +2, -3)
 	if i < len(runes) && (runes[i] == '+' || runes[i] == '-') {
-		sign := 1 if runes[i] == '+' else -1
+		sign := runes[i] == '+' ? 1 : -1
 		i += 1
 
 		// Check if there's a digit after +/-
@@ -165,7 +165,7 @@ parse_smiles :: proc(
 	runes := utf8.string_to_runes(input)
 	defer delete(runes)
 
-	from_arr := make([dynamic]int)
+	from_arr := make([dynamic]Maybe(int))
 	element_arr := make([dynamic]Element)
 	hydrogens_arr := make([dynamic]int)
 	ring_closure_arr := make([dynamic]struct {
@@ -174,6 +174,9 @@ parse_smiles :: proc(
 		})
 	data := anon_struct[{&from_arr, &element_arr, &hydrogens_arr, &ring_closure_arr, &result}]
 	Data :: type_of(data)
+	// TODO possibly a cleaner albeit ever so slightly less efficient way to handle this would be to put those arrays
+	// in the temp allocator, and then copy them before returning with the regular allocator
+	// Then we don't have to worry about cleaning up on every error return
 	cleanup :: proc(data: Data) {
 		delete(data.from_arr^)
 		delete(data.element_arr^)
@@ -194,8 +197,8 @@ parse_smiles :: proc(
 	// Map for tracking open ring closures (ring_index -> atom_index)
 	open_rings := make(map[int]int, allocator = context.temp_allocator)
 
-	current_atom := -1 // Index of the current atom
-	parent_atom := -1 // Index of the parent atom for the next atom
+	current_atom: Maybe(int) = nil // Index of the current atom
+	parent_atom: Maybe(int) = nil // Index of the parent atom for the next atom
 	next_bond_order: f32 = 1.0 // Bond order for the next bond (default single)
 
 	i := 0
@@ -205,14 +208,13 @@ parse_smiles :: proc(
 		switch c {
 		case '(':
 			// Push current atom onto branch stack
-			if current_atom >= 0 {
-				append(&branch_stack, current_atom)
-			}
+			if atom, ok := current_atom.?; ok do append(&branch_stack, atom)
 			i += 1
 
 		case ')':
 			// Pop from branch stack
 			if len(branch_stack) == 0 {
+				cleanup(data)
 				err = Smiles_Error("Unmatched closing parenthesis")
 				return
 			}
@@ -222,14 +224,16 @@ parse_smiles :: proc(
 
 		case '[':
 			// Parse bracket atom
-			elem, h_count, charge, new_i, ok := parse_bracket_atom(runes, i)
-			if !ok {
+			elem, h_count, charge, new_i, is_bracket := parse_bracket_atom(runes, i)
+			if !is_bracket {
+				cleanup(data)
 				err = Smiles_Error("Failed to parse bracket atom")
 				return
 			}
 
 			// Add atom to molecule
-			current_atom = len(element_arr)
+			cur_atom := len(element_arr)
+			current_atom = cur_atom
 			append(&from_arr, parent_atom)
 			append(&element_arr, elem)
 			append(&hydrogens_arr, h_count)
@@ -239,19 +243,17 @@ parse_smiles :: proc(
 			total_charge += charge
 
 			// Add bond to parent (if any)
-			if parent_atom >= 0 {
+			if parent, ok := parent_atom.?; ok {
 				bond_value := next_bond_order
 				// If both atoms are aromatic and no explicit bond order, use 1.5
-				if next_bond_order == 1.0 &&
-				   is_aromatic_arr[current_atom] &&
-				   is_aromatic_arr[parent_atom] {
+				if next_bond_order == 1.0 && is_aromatic_arr[cur_atom] && is_aromatic_arr[parent] {
 					bond_value = 1.5
 				}
-				bond_order_arr[parent_atom] += bond_value
-				bond_order_arr[current_atom] += bond_value
+				bond_order_arr[parent] += bond_value
+				bond_order_arr[cur_atom] += bond_value
 			}
 
-			parent_atom = current_atom
+			parent_atom = cur_atom
 			next_bond_order = 1.0 // Reset to default
 			i = new_i
 
@@ -277,54 +279,60 @@ parse_smiles :: proc(
 
 		case '0' ..= '9', '%':
 			// Parse ring closure
-			ring_idx, new_i, ok := parse_ring_index(runes, i)
-			if !ok {
+			ring_idx, new_i, is_ring := parse_ring_index(runes, i)
+			if !is_ring {
+				cleanup(data)
 				err = Smiles_Error("Failed to parse ring index")
 				return
 			}
 
-			if ring_atom, exists := open_rings[ring_idx]; exists {
-				// Close the ring - add bond between ring_atom and current_atom
-				bond_value := next_bond_order
-				// If both atoms are aromatic and no explicit bond order, use 1.5
-				if next_bond_order == 1.0 &&
-				   is_aromatic_arr[current_atom] &&
-				   is_aromatic_arr[ring_atom] {
-					bond_value = 1.5
-				}
-				bond_order_arr[ring_atom] += bond_value
-				bond_order_arr[current_atom] += bond_value
+			assert(current_atom != nil, "Ring closure without current atom")
+			if cur_atom, ok := current_atom.?; ok {
+				if ring_atom, exists := open_rings[ring_idx]; exists {
+					// Close the ring - add bond between ring_atom and current_atom
+					bond_value := next_bond_order
+					// If both atoms are aromatic and no explicit bond order, use 1.5
+					if next_bond_order == 1.0 &&
+					   is_aromatic_arr[cur_atom] &&
+					   is_aromatic_arr[ring_atom] {
+						bond_value = 1.5
+					}
+					bond_order_arr[ring_atom] += bond_value
+					bond_order_arr[cur_atom] += bond_value
 
-				// Add ring closure (smaller index first for lexicographic sorting)
-				if ring_atom < current_atom {
-					append(&ring_closure_arr, struct {
-						from: int,
-						to:   int,
-					}{ring_atom, current_atom})
+					// Add ring closure (smaller index first for lexicographic sorting)
+					if ring_atom < cur_atom {
+						append(&ring_closure_arr, struct {
+							from: int,
+							to:   int,
+						}{ring_atom, cur_atom})
+					} else {
+						append(&ring_closure_arr, struct {
+							from: int,
+							to:   int,
+						}{cur_atom, ring_atom})
+					}
+					delete_key(&open_rings, ring_idx)
 				} else {
-					append(&ring_closure_arr, struct {
-						from: int,
-						to:   int,
-					}{current_atom, ring_atom})
+					// Open the ring
+					open_rings[ring_idx] = cur_atom
 				}
-				delete_key(&open_rings, ring_idx)
-			} else {
-				// Open the ring
-				open_rings[ring_idx] = current_atom
+				next_bond_order = 1.0 // Reset to default
+				i = new_i
 			}
-			next_bond_order = 1.0 // Reset to default
-			i = new_i
 
 		case:
 			// Try to parse an element
-			elem, is_aromatic, new_i, ok := parse_element(runes, i)
-			if !ok {
+			elem, is_aromatic, new_i, is_element := parse_element(runes, i)
+			if !is_element {
+				cleanup(data)
 				err = Smiles_Error(fmt.tprintf("Invalid character in SMILES: %v", c))
 				return
 			}
 
 			// Add atom to molecule
-			current_atom = len(element_arr)
+			cur_atom := len(element_arr)
+			current_atom = cur_atom
 			append(&from_arr, parent_atom)
 			append(&element_arr, elem)
 			append(&hydrogens_arr, 0) // Computed later
@@ -333,16 +341,14 @@ parse_smiles :: proc(
 			append(&explicit_h_arr, false) // Implicit hydrogens
 
 			// Add bond to parent (if any)
-			if parent_atom >= 0 {
+			if parent, ok := parent_atom.?; ok {
 				bond_value := next_bond_order
 				// If both atoms are aromatic and no explicit bond order, use 1.5
-				if next_bond_order == 1.0 &&
-				   is_aromatic_arr[current_atom] &&
-				   is_aromatic_arr[parent_atom] {
+				if next_bond_order == 1.0 && is_aromatic_arr[cur_atom] && is_aromatic_arr[parent] {
 					bond_value = 1.5
 				}
-				bond_order_arr[parent_atom] += bond_value
-				bond_order_arr[current_atom] += bond_value
+				bond_order_arr[parent] += bond_value
+				bond_order_arr[cur_atom] += bond_value
 			}
 
 			parent_atom = current_atom
@@ -353,12 +359,14 @@ parse_smiles :: proc(
 
 	// Check for unclosed rings
 	if len(open_rings) > 0 {
+		cleanup(data)
 		err = Smiles_Error("Unclosed ring indices")
 		return
 	}
 
 	// Check for unclosed branches
 	if len(branch_stack) > 0 {
+		cleanup(data)
 		err = Smiles_Error("Unmatched opening parenthesis")
 		return
 	}
@@ -373,6 +381,7 @@ parse_smiles :: proc(
 			total_bonds := bond_order_sum + f32(hydrogens_arr[atom])
 			_, ok := next_valid_valence(elem, total_bonds)
 			if !ok {
+				cleanup(data)
 				err = Smiles_Error(
 					fmt.tprintf(
 						"Atom %d (%v) with explicit H=%d exceeds maximum valence (total bonds: %.1f)",
@@ -391,6 +400,7 @@ parse_smiles :: proc(
 		valence, ok := next_valid_valence(elem, bond_order_sum)
 		if !ok {
 			// Bond order exceeds all valid valences - error
+			cleanup(data)
 			err = Smiles_Error(
 				fmt.tprintf(
 					"Atom %d (%v) exceeds maximum valence (bond order sum: %.1f)",
