@@ -166,12 +166,12 @@ parse_smiles :: proc(
 	runes := utf8.string_to_runes(input)
 	defer delete(runes)
 
-	from_arr := make([dynamic]Maybe(int), allocator = context.temp_allocator)
+	from_arr := make([dynamic]Maybe(Atom_Index), allocator = context.temp_allocator)
 	element_arr := make([dynamic]Element, allocator = context.temp_allocator)
 	hydrogens_arr := make([dynamic]int, allocator = context.temp_allocator) // Implicit H count
 	ring_closure_arr := make([dynamic]struct {
-			from: int,
-			to:   int,
+			from: Atom_Index,
+			to:   Atom_Index,
 		}, allocator = context.temp_allocator)
 
 	// Track bond orders and aromatic flags for computing implicit hydrogens
@@ -182,13 +182,13 @@ parse_smiles :: proc(
 	total_charge := 0
 
 	// Stack for tracking branch points (atom indices)
-	branch_stack := make([dynamic]int, allocator = context.temp_allocator)
+	branch_stack := make([dynamic]Atom_Index, allocator = context.temp_allocator)
 
 	// Map for tracking open ring closures (ring_index -> atom_index)
-	open_rings := make(map[int]int, allocator = context.temp_allocator)
+	open_rings := make(map[int]Atom_Index, allocator = context.temp_allocator)
 
-	current_atom: Maybe(int) = nil // Index of the current atom
-	parent_atom: Maybe(int) = nil // Index of the parent atom for the next atom
+	current_atom: Maybe(Atom_Index) = nil // Index of the current atom
+	parent_atom: Maybe(Atom_Index) = nil // Index of the parent atom for the next atom
 	next_bond_order: f32 = 1.0 // Bond order for the next bond (default single)
 
 	i := 0
@@ -220,7 +220,7 @@ parse_smiles :: proc(
 			}
 
 			// Add atom to molecule
-			cur_atom := len(element_arr)
+			cur_atom := Atom_Index(len(element_arr))
 			current_atom = cur_atom
 			append(&from_arr, parent_atom)
 			append(&element_arr, elem)
@@ -290,13 +290,13 @@ parse_smiles :: proc(
 					// Add ring closure (smaller index first for lexicographic sorting)
 					if ring_atom < cur_atom {
 						append(&ring_closure_arr, struct {
-							from: int,
-							to:   int,
+							from: Atom_Index,
+							to:   Atom_Index,
 						}{ring_atom, cur_atom})
 					} else {
 						append(&ring_closure_arr, struct {
-							from: int,
-							to:   int,
+							from: Atom_Index,
+							to:   Atom_Index,
 						}{cur_atom, ring_atom})
 					}
 					delete_key(&open_rings, ring_idx)
@@ -317,7 +317,7 @@ parse_smiles :: proc(
 			}
 
 			// Add atom to molecule
-			cur_atom := len(element_arr)
+			cur_atom := Atom_Index(len(element_arr))
 			current_atom = cur_atom
 			append(&from_arr, parent_atom)
 			append(&element_arr, elem)

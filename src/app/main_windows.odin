@@ -487,6 +487,7 @@ platform_main :: proc() {
 					)
 				}
 			}
+			// PERF should we use cpu_relax() (PAUSE instruction) in this loop?
 			for elapsed_duration < target_duration_per_frame do elapsed_duration = time.tick_since(frame_start_tick)
 		} else {
 			// TODO This happens fairly frequently and seeingly randomly. Most of the time is taken up by raylib's drawing, up to 60ms.

@@ -1,23 +1,19 @@
 package reagence_chem
 
+
+Atom_Index :: distinct int
+
 // INVARIANTS:
 // - len(from) == len(element) == len(hydrogens)
+// PERF: Could use multipointers and a single length field
 Noncanonical_Morgan_Table :: struct {
-	// - Indexed by: Atom
-	// - Is index into: Atoms
-	from:         []Maybe(int),
-	// - Indexed by: Cycle
-	ring_closure: []struct {
-		// - Is index into: Atoms
-		from: int,
-		// - Is index into: Atoms
-		to:   int,
+	from:          /*#atoms*/[]Maybe(Atom_Index),
+	ring_closure:  /*#cycles*/[]struct {
+		from: Atom_Index,
+		to:   Atom_Index,
 	},
-	// - Indexed by: Atom
-	element:      []Element,
-	// Implicit hydrogen count
-	// - Indexed by: Atom
-	hydrogens:    []int,
+	element:       /*#atoms*/[]Element,
+	hydrogens:     /*#atoms*/[]int,
 	total_charge: int,
 }
 
@@ -29,14 +25,14 @@ Morgan_Table :: distinct Noncanonical_Morgan_Table
 // PERF: When caching, we can have one loop for all atoms and a bunch of bins
 neighbors :: proc(
 	table: Noncanonical_Morgan_Table,
-	atom: int,
+	atom: Atom_Index,
 	allocator := context.allocator,
-) -> []int {
-	result := make([dynamic]int)
+) -> []Atom_Index {
+	result := make([dynamic]Atom_Index)
 
 	// Add child atoms (atoms that have this atom as parent)
 	for other_atom, i in table.from {
-		if other_atom == atom do append(&result, i)
+		if other_atom == atom do append(&result, Atom_Index(i))
 	}
 
 	// Add parent atom if exists
@@ -53,8 +49,8 @@ neighbors :: proc(
 }
 
 // PERF: When caching, we can have one loop for all atoms and a bunch of bins
-degree :: proc(table: Noncanonical_Morgan_Table, atom: int) -> int {
-	result: int
+degree :: proc(table: Noncanonical_Morgan_Table, atom: Atom_Index) -> int {
+	result := 0
 	for other_atom in table.from {
 		if other_atom == atom do result += 1
 	}
@@ -67,7 +63,7 @@ degree :: proc(table: Noncanonical_Morgan_Table, atom: int) -> int {
 }
 
 edge_count :: proc(table: Noncanonical_Morgan_Table) -> int {
-	result: int
+	result := 0
 	for _, parent in table.from {
 		if parent >= 0 do result += 1
 	}
