@@ -76,6 +76,8 @@ UI :: struct {
 	input:            common.Input,
 	styling:          Styling,
 	render_api:       ^common.Render_Api,
+
+	// PERF: Should we use switch instead of a vtable? (Could this be bad if mods try to add widgets?)
 	increase_size_to: proc(ui: ^UI, size: common.Pixel_Dimensions),
 	add:              proc(
 		ui: ^UI,
